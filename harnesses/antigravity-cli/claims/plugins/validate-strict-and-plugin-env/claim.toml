@@ -1,0 +1,5 @@
+id = "antigravity-cli/plugins/validate-strict-and-plugin-env"
+revision = 1
+statement = "agy plugin validate --strict --json requires a version string in plugin.json, workspace plugins.json entries must stay within the workspace root, and workspace command hooks receive PLUGIN_ROOT with PLUGIN_DATA unset."
+decides_capabilities = ["state.durable"]
+proofs = ["validate-strict-and-workspace-hook-env"]

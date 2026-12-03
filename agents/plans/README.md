@@ -20,4 +20,4 @@ None.
 
 ## Closed
 
-0 in [closed/](closed/): 0 implemented, 0 rejected, 0 abandoned, 0 superseded.
+5 in [closed/](closed/): 5 implemented, 0 rejected, 0 abandoned, 0 superseded.

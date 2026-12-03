@@ -1,0 +1,5 @@
+id = "antigravity-cli/hooks/pre-invocation-system-message-and-user-markdown"
+revision = 1
+statement = "PreInvocation fires at 0-based invocationNum 0 in both main and child conversations and delivers injectSteps systemMessage text to the model, whereas systemMessage.metadata.user_markdown is not rendered by Antigravity CLI's terminal UI."
+decides_capabilities = ["prompt.addContext", "ui.receipt.inline"]
+proofs = ["pty-pre-and-post-invocation-inject-steps"]

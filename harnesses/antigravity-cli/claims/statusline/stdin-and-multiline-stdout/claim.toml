@@ -1,0 +1,5 @@
+id = "antigravity-cli/statusline/stdin-and-multiline-stdout"
+revision = 1
+statement = "Antigravity CLI's statusLine command renders multi-line ANSI stdout and receives terminal_width, agent_state, model, workspace, quota, and a transcript_path whose directory requires normalization from .gemini/antigravity/brain to .gemini/antigravity-cli/brain."
+decides_capabilities = ["ui.status.companion"]
+proofs = ["pty-statusline-multiline"]

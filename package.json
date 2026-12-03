@@ -1,0 +1,14 @@
+{
+  "name": "agent-plugin-adapters",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test 'sdk/test/*.test.ts' 'harnesses/*/adapter/test/*.test.ts' 'examples/*/test/*.test.ts'",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^7.0.2"
+  }
+}

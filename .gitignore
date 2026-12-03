@@ -9,3 +9,6 @@ result-*
 /.agents/skills/*
 !/.agents/skills/*.preferences.md
 /.claude/skills/
+/node_modules
+/dist
+
