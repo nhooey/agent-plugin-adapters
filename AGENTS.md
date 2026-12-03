@@ -15,7 +15,7 @@ See `README.md`.
 - `agents/plans/`: the plan graph, one node per file, open nodes in `open/` and closed ones in `closed/`, a plan of several nodes in a folder of its own.
   `agents/plans/README.md` is the overview, written by the skill's `plans.py overview`; edit the nodes, never the overview.
   A node links to the report that justifies it.
-- `nix/skills-devshell/`: the sub-flake that installs this repository's skills into `.agents/skills/`: skillspkgs' `claude-code-tools` combination, and `design-hygiene-find-implicit-models`.
+- `nix/skills-devshell/`: the sub-flake that installs this repository's skills into `.agents/skills/`: agent-skills-nixpkgs' `claude-code-tools` combination, and `design-hygiene-find-implicit-models`.
 - `.agents/skills/*.preferences.md`: the project's preferences for the skills of the same name, committed; the skills beside them are the dev shell's links into the Nix store, ignored by git.
 
 ## Build and check
