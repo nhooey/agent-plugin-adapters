@@ -1,0 +1,13 @@
+{
+  "claim_id": "antigravity-cli/plugins/validate-strict-and-plugin-env",
+  "results": [
+    {
+      "date": "2026-12-03",
+      "harness_version": "1.5.22",
+      "outcome": "pass",
+      "platform": "aarch64-darwin",
+      "proof_id": "validate-strict-and-workspace-hook-env",
+      "runner_version": "0.1.0"
+    }
+  ]
+}

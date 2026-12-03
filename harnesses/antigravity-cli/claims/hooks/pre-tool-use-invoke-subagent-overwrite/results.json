@@ -1,0 +1,13 @@
+{
+  "claim_id": "antigravity-cli/hooks/pre-tool-use-invoke-subagent-overwrite",
+  "results": [
+    {
+      "date": "2026-12-03",
+      "harness_version": "1.5.22",
+      "outcome": "pass",
+      "platform": "aarch64-darwin",
+      "proof_id": "headless-subagent-prompt-overwrite",
+      "runner_version": "0.1.0"
+    }
+  ]
+}

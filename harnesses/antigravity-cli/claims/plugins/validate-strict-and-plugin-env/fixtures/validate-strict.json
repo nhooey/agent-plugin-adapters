@@ -1,0 +1,21 @@
+{
+  "agentPluginsSpec": false,
+  "components": {
+    "agents": 0,
+    "hooks": 1,
+    "mcpServers": 0,
+    "rules": 0,
+    "sidecars": 0,
+    "skills": 0
+  },
+  "dir": "/workspace/plugin",
+  "findings": [
+    {
+      "file": "plugin.json",
+      "message": "no logo: the plugin shows a generic icon. Add \"logo\": \"assets/logo.svg\" (a .png, .svg, .jpg, .jpeg or .webp file inside the plugin)",
+      "severity": "note"
+    }
+  ],
+  "manifest": "plugin.json",
+  "name": "agy-claims-probe"
+}

@@ -1,0 +1,5 @@
+id = "antigravity-cli/transcripts/subagent-uri-and-token-steps"
+revision = 1
+statement = "Antigravity CLI's transcript.jsonl records PLANNER_RESPONSE steps with created_at, model, input_tokens, cache_read_tokens, output_tokens, and JSON-encoded tool_calls[].args strings, and logs each spawned subagent's conversationId and logAbsoluteUri in the following GENERIC step."
+decides_capabilities = ["transcript.tokens", "transcript.subagents"]
+proofs = ["headless-subagent-transcript-shape"]

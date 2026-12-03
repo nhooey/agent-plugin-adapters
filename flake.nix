@@ -1,7 +1,8 @@
 {
-  description = "agent-plugin-adapters: research and plans for a coding-agent plugin written once, with adapters per harness";
+  description = "agent-plugin-adapters: a coding-agent plugin written once, with capability-resolved adapters per harness";
 
   inputs = {
+    # Rolling channel for Node 26 native TypeScript execution and TypeScript 7.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
@@ -49,8 +50,101 @@
 
       perSystem =
         { pkgs, ... }:
+        let
+          nodejs = pkgs.nodejs_26;
+
+          workspaceNodeModules = pkgs.importNpmLock.buildNodeModules {
+            package = builtins.fromJSON (builtins.readFile ./package.json);
+            packageLock = builtins.fromJSON (builtins.readFile ./package-lock.json);
+            inherit nodejs;
+          };
+
+          workspaceSrc = pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions [
+              ./package.json
+              ./tsconfig.json
+              ./sdk
+              ./harnesses
+              ./examples
+            ];
+          };
+
+          pluginBuildCli = pkgs.writeShellApplication {
+            name = "plugin-build";
+            runtimeEnv = {
+              NODE_BIN = "${nodejs}/bin/node";
+              SDK_CLI = "${workspaceSrc}/sdk/src/cli.ts";
+            };
+            text = builtins.readFile ./nix/plugin-build.sh;
+          };
+        in
         {
-          devshells.default.packages = [ pkgs.git ];
+          packages = {
+            default = pluginBuildCli;
+            plugin-build = pluginBuildCli;
+            agentree-statusline-bundles =
+              pkgs.runCommand "agentree-statusline-bundles"
+                {
+                  nativeBuildInputs = [ pluginBuildCli ];
+                }
+                ''
+                  plugin-build build ${workspaceSrc}/examples/agentree-statusline/plugin.ts --out "$out" --node-bin ${nodejs}/bin/node
+                '';
+          };
+
+          devshells.default = {
+            packages = [
+              nodejs
+              pkgs.git
+              pkgs.python3
+              pkgs.yq-go
+            ];
+            env = [
+              {
+                name = "WORKSPACE_NODE_MODULES";
+                value = "${workspaceNodeModules}/node_modules";
+              }
+            ];
+            devshell.startup.link-node-modules.text = builtins.readFile ./nix/link-node-modules.sh;
+            commands = [
+              # build
+              {
+                category = "build";
+                name = "plugin-build";
+                help = "emit per-harness plugin bundles from a PluginSpec module";
+                command = ''node "$PRJ_ROOT/sdk/src/cli.ts" "$@"'';
+              }
+
+              # test
+              {
+                category = "test";
+                name = "tests";
+                help = "run SDK, adapter, and example plugin test suites";
+                command = ''node --test "$PRJ_ROOT/sdk/test/sdk.test.ts" "$PRJ_ROOT/harnesses/claude-code/adapter/test/adapter.test.ts" "$PRJ_ROOT/harnesses/antigravity-cli/adapter/test/adapter.test.ts" "$PRJ_ROOT/examples/agentree-statusline/test/plugin.test.ts" "$@"'';
+              }
+              {
+                category = "test";
+                name = "typecheck";
+                help = "type-check SDK, adapters, and example plugins";
+                command = ''"$PRJ_ROOT/node_modules/.bin/tsc" --noEmit -p "$PRJ_ROOT/tsconfig.json" "$@"'';
+              }
+            ];
+          };
+
+          checks.workspace =
+            pkgs.runCommand "agent-plugin-adapters-workspace-checks"
+              {
+                nativeBuildInputs = [
+                  nodejs
+                ];
+                src = workspaceSrc;
+                workspaceNodeModules = "${workspaceNodeModules}/node_modules";
+              }
+              ''
+                bash ${./nix/check-workspace.sh}
+                touch "$out"
+              '';
 
           treefmt = {
             projectRootFile = "flake.nix";

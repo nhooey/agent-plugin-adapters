@@ -1,0 +1,5 @@
+id = "antigravity-cli/hooks/pre-tool-use-invoke-subagent-overwrite"
+revision = 1
+statement = "PreToolUse on invoke_subagent receives top-level Model, Prompt, Role, and TypeName keys in toolCall.args, and returning overwrite.Prompt appends instructions delivered to step 0 of the spawned child conversation."
+decides_capabilities = ["tool.before.rewrite"]
+proofs = ["headless-subagent-prompt-overwrite"]

@@ -1,0 +1,15 @@
+{
+  "artifactDirectoryPath": "/app-data/.gemini/antigravity-cli/brain/135a3acd-4258-42ce-81b2-88623ab08b89",
+  "conversationId": "135a3acd-4258-42ce-81b2-88623ab08b89",
+  "cwd": "/workspace/project",
+  "hookEventName": "PreInvocation",
+  "initialNumSteps": 1,
+  "invocationNum": 0,
+  "lastUserInput": "What is the secret codeword?",
+  "modelName": "gemini-4-hydrogen-low",
+  "rootConversationId": "135a3acd-4258-42ce-81b2-88623ab08b89",
+  "transcriptPath": "/app-data/.gemini/antigravity-cli/brain/135a3acd-4258-42ce-81b2-88623ab08b89/.system_generated/logs/transcript.jsonl",
+  "workspacePaths": [
+    "/workspace/project"
+  ]
+}
