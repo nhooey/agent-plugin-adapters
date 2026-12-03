@@ -5,20 +5,20 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     systems.url = "github:nix-systems/default";
 
-    # `agent-skill-flake` is the builder library, not a skill — it provides
+    # `agent-skills-nix` is the builder library, not a skill — it provides
     # `mkDevshellSkillsFlake`.
-    agent-skill-flake = {
-      url = "github:nhooey/agent-skill-flake";
+    agent-skills-nix = {
+      url = "github:nhooey/agent-skills-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # Every input below this divider is a skill source.
 
-    # skillspkgs' `claude-code-tools` combination, this repository's family:
+    # agent-skills-nixpkgs' `claude-code-tools` combination, this repository's family:
     # the base skills, the plan graph, shipped defaults, changelogs and
     # strict TypeScript.
-    skillspkgs-combinations = {
-      url = "github:nhooey/skillspkgs?dir=sources/combinations";
+    agent-skills-nixpkgs-combinations = {
+      url = "github:nhooey/agent-skills-nixpkgs?dir=sources/combinations";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -28,7 +28,7 @@
       url = "github:nhooey/software-design-skills";
       inputs = {
         nixpkgs.follows = "nixpkgs";
-        agent-skill-flake.follows = "agent-skill-flake";
+        agent-skill-flake.follows = "agent-skills-nix";
       };
     };
   };
@@ -36,15 +36,15 @@
   outputs =
     {
       nixpkgs,
-      agent-skill-flake,
+      agent-skills-nix,
       ...
     }@inputs:
-    agent-skill-flake.lib.mkDevshellSkillsFlake {
+    agent-skills-nix.lib.mkDevshellSkillsFlake {
       inherit nixpkgs;
       systems = import inputs.systems;
       name = "agent-plugin-adapters-devshell";
       sources = [
-        { source = inputs.skillspkgs-combinations.combinations.claude-code-tools; }
+        { source = inputs.agent-skills-nixpkgs-combinations.combinations.claude-code-tools; }
         # Finds the implicit models in a design, such as each harness's
         # lifecycle of hooks and tools; not in the family's combination.
         {

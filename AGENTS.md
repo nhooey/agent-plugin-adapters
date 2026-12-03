@@ -14,7 +14,7 @@ See `README.md`.
   A newer finding is a new report that supersedes the old one, never an edit to it.
 - `agents/plans/`: the declarative plan graph (`software-design-declarative-plan-graph`), domain-first directories of Markdown nodes with YAML frontmatter and inline `## Observed state`, `## Desired state`, and `## Transition` sections.
   A node links to the report that justifies it.
-- `nix/skills-devshell/`: the sub-flake that installs this repository's skills into `.agents/skills/`: skillspkgs' `claude-code-tools` combination, and `design-hygiene-find-implicit-models`.
+- `nix/skills-devshell/`: the sub-flake that installs this repository's skills into `.agents/skills/`: agent-skills-nixpkgs' `claude-code-tools` combination, and `design-hygiene-find-implicit-models`.
 - `.agents/skills/*.preferences.md`: the project's preferences for the skills of the same name, committed; the skills beside them are the dev shell's links into the Nix store, ignored by git.
 
 ## Build and check
