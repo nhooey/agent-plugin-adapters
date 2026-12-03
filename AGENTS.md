@@ -10,10 +10,9 @@ See `README.md`.
 - `harnesses/<harness>/`: per-harness claims (`claims/<category>/<slug>/{claim.toml,results.json,fixtures/}`), probe fixtures (`fixtures/`), and target adapters (`adapter/`).
   Every branch on an empirical harness behaviour carries a `// claim: <id>` comment checked against passing `results.json` records.
 - `examples/agentree-statusline/`: the `agentree-statusline` plugin declared once against `sdk/` and emitted for `claude-code` and `antigravity-cli`.
-- `agents/reports/`: dated research and audits, one Markdown file each, named `<YYYY-MM-DD>-<slug>.md`, with `state: current` or `state: superseded` and `as-of:` in their frontmatter, as `coding-agent-plans-as-graph` lays out.
+- `agents/reports/`: dated research and audits, one Markdown file each, named `<YYYY-MM-DD>-<slug>.md`, with `state: current` or `state: superseded` and `as-of:` in their frontmatter.
   A newer finding is a new report that supersedes the old one, never an edit to it.
-- `agents/plans/`: the plan graph, one node per file, open nodes in `open/` and closed ones in `closed/`, a plan of several nodes in a folder of its own.
-  `agents/plans/README.md` is the overview, written by the skill's `plans.py overview`; edit the nodes, never the overview.
+- `agents/plans/`: the declarative plan graph (`software-design-declarative-plan-graph`), domain-first directories of Markdown nodes with YAML frontmatter and inline `## Observed state`, `## Desired state`, and `## Transition` sections.
   A node links to the report that justifies it.
 - `nix/skills-devshell/`: the sub-flake that installs this repository's skills into `.agents/skills/`: skillspkgs' `claude-code-tools` combination, and `design-hygiene-find-implicit-models`.
 - `.agents/skills/*.preferences.md`: the project's preferences for the skills of the same name, committed; the skills beside them are the dev shell's links into the Nix store, ignored by git.
@@ -26,7 +25,7 @@ Then:
 - `fmt`: `nix fmt`, treefmt with nixfmt.
 - `check`: `nix flake check`, formatting, strict `tsc --noEmit`, and `node --test` suites included.
 - `plugin-build`: emit per-harness plugin bundles (`plugin-build build examples/agentree-statusline/plugin.ts --out dist`).
-- `plans.py check` and `plans.py overview`, from `coding-agent-plans-as-graph`, after every change to `agents/plans/`; commit the overview with the nodes.
+- `plans check` and `plans status`, from `software-design-declarative-plan-graph`, after every change to `agents/plans/`.
 
 `menu` lists the dev shell's other commands.
 
