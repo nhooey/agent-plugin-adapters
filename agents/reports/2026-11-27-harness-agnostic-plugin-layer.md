@@ -210,17 +210,22 @@ The source keys are listed under [Sources](#sources).
 ### Antigravity's hook contract
 
 - **Six events:** `SessionStart`, `PreToolUse`, `PostToolUse`, `PreInvocation`, `PostInvocation`, `Stop`; no prompt, session-end, subagent, compaction or notification event. (R: AH)
-- **Common stdin,** camelCase: `conversationId`, `workspacePaths`, `transcriptPath`, `artifactDirectoryPath`, `modelName`, `lastUserInput`. (R: AH)
-  A secondary copy adds `hookEventName` and `cwd`. (S: AX)
-- **`PreToolUse`:** stdin adds `toolCall` (`id`, `name`, `args`) and `stepIdx`; stdout `decision`, `reason`, `overwrite`, `permissionOverrides`. (R: AH)
-  `permissionOverrides` is a list of resource strings such as `command(npm test)`, granted temporarily. (S: AX)
-- **`PreInvocation` and `PostInvocation`:** stdin adds `invocationNum` and `initialNumSteps`; stdout `injectSteps` and `terminationBehavior`. (R: AH)
-  Injected steps are `systemMessage`, `userMessage` or `errorMessage`; an `errorMessage` is shown to the user and not sent to the model. (R: AH)
-- **`Stop`:** stdin `executionNum`, `terminationReason`, `error`, `fullyIdle`; stdout `decision: "continue"` with a `reason`. (R: AH)
-  `continuationActive` on stdin says a Stop hook already kept this turn going. (S: AX)
-- **`hooks.json`:** top-level keys are hook names, each holding event arrays and an optional `"enabled": false`. (R: AH)
-  Tool events take groups of `{ matcher, hooks }`, the matcher a regular expression over the tool name; the other events take a flat handler list. (R: AB)
-  A handler is `{ type: "command", command, timeout }`. (R: AH)
+- **Common stdin,** camelCase: `conversationId`, `workspacePaths`, `transcriptPath`, `artifactDirectoryPath`, `modelName`, `lastUserInput`.
+  (R: AH) A secondary copy adds `hookEventName` and `cwd`.
+  (S: AX)
+- **`PreToolUse`:** stdin adds `toolCall` (`id`, `name`, `args`) and `stepIdx`; stdout `decision`, `reason`, `overwrite`, `permissionOverrides`.
+  (R: AH) `permissionOverrides` is a list of resource strings such as `command(npm test)`, granted temporarily.
+  (S: AX)
+- **`PreInvocation` and `PostInvocation`:** stdin adds `invocationNum` and `initialNumSteps`; stdout `injectSteps` and `terminationBehavior`.
+  (R: AH) Injected steps are `systemMessage`, `userMessage` or `errorMessage`; an `errorMessage` is shown to the user and not sent to the model.
+  (R: AH)
+- **`Stop`:** stdin `executionNum`, `terminationReason`, `error`, `fullyIdle`; stdout `decision: "continue"` with a `reason`.
+  (R: AH) `continuationActive` on stdin says a Stop hook already kept this turn going.
+  (S: AX)
+- **`hooks.json`:** top-level keys are hook names, each holding event arrays and an optional `"enabled": false`.
+  (R: AH) Tool events take groups of `{ matcher, hooks }`, the matcher a regular expression over the tool name; the other events take a flat handler list.
+  (R: AB) A handler is `{ type: "command", command, timeout }`.
+  (R: AH)
 - **Where hooks load from:** a plugin's `hooks.json`, a workspace `.agents/hooks.json`, or the user's global `hooks.json`; a `hooks` key in `settings.json` is kept and never loaded. (R: AH, AS)
 - **Environment:** `PLUGIN_ROOT` and `PLUGIN_DATA` are documented for MCP servers (R: AB) and reported for hooks (S: AX).
 
