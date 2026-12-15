@@ -5,21 +5,9 @@
 }:
 {
   imports = [
-    # Bundles numtide/devshell, the skills startup that installs
-    # nix/skills-devshell/'s skills into .agents/skills, and the check, fmt,
-    # update-flake, reap-skills and update-skills-devshell commands.
-    inputs.agent-skills-nix.flakeModules.devshellSkills
+    inputs.devshell.flakeModule
     inputs.treefmt-nix.flakeModule
   ];
-
-  agent-skills-nix.devshellSkills = {
-    name = "agent-plugin-adapters";
-    dir = "nix/skills-devshell";
-    motd = ''
-      {bold}{14}🧠 Entering the agent-plugin-adapters dev shell{reset}
-      Run {bold}menu{reset} to list available commands.
-    '';
-  };
 
   perSystem =
     { pkgs, system, ... }:
@@ -32,6 +20,11 @@
     in
     {
       devshells.default = {
+        name = "agent-plugin-adapters";
+        motd = ''
+          {bold}{14}🧠 Entering the agent-plugin-adapters dev shell{reset}
+          Run {bold}menu{reset} to list available commands.
+        '';
         packages = [
           nodejs
           plansPkg
