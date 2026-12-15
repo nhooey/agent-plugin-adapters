@@ -6,7 +6,7 @@ import {
   receiptSurface,
   skill,
   statusSurface,
-} from "../../sdk/src/index.ts";
+} from "../../src/index.ts";
 
 const ASSETS_DIR = path.join(import.meta.dirname, "assets");
 

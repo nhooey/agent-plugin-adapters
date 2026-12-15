@@ -15,7 +15,7 @@ import {
   type TargetAdapter,
   toClaimId,
   toPluginName,
-} from "../src/index.ts";
+} from "../../src/index.ts";
 
 describe("SDK branded constructors", () => {
   it("validates three-segment ClaimId strings", () => {

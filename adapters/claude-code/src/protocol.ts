@@ -7,7 +7,7 @@ import {
   type Result,
   type ShellInput,
   type SubagentInput,
-} from "../../../../sdk/src/index.ts";
+} from "../../../src/index.ts";
 
 const isRecord = (
   value: unknown,

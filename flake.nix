@@ -52,9 +52,9 @@
             name = "plugin-build";
             runtimeEnv = {
               NODE_BIN = "${nodejs}/bin/node";
-              SDK_CLI = "${workspaceSrc}/sdk/src/cli.ts";
+              SDK_CLI = "${workspaceSrc}/src/cli.ts";
             };
-            text = builtins.readFile ./nix/plugin-build.sh;
+            text = builtins.readFile ./scripts/plugin-build.sh;
           };
         in
         {

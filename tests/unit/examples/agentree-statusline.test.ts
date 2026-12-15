@@ -4,12 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { buildPluginBundles } from "../../../sdk/src/index.ts";
+import { buildPluginBundles } from "../../../src/index.ts";
 import {
   DEFAULT_ADAPTERS,
   materializeTargetBundle,
-} from "../../../sdk/src/cli.ts";
-import { plugin } from "../plugin.ts";
+} from "../../../src/cli.ts";
+import { plugin } from "../../../examples/agentree-statusline/plugin.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
 
@@ -72,9 +72,9 @@ describe("examples/agentree-statusline dual-target build", () => {
       const preInvocationFixture = fs.readFileSync(
         path.join(
           REPO_ROOT,
-          "harnesses",
-          "antigravity-cli",
+          "tests",
           "claims",
+          "antigravity-cli",
           "hooks",
           "pre-invocation-system-message-and-user-markdown",
           "fixtures",
@@ -106,9 +106,9 @@ describe("examples/agentree-statusline dual-target build", () => {
       const preToolFixture = fs.readFileSync(
         path.join(
           REPO_ROOT,
-          "harnesses",
-          "antigravity-cli",
+          "tests",
           "claims",
+          "antigravity-cli",
           "hooks",
           "pre-tool-use-invoke-subagent-overwrite",
           "fixtures",

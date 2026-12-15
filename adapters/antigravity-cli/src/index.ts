@@ -15,7 +15,7 @@ import {
   type SubagentGuardDecl,
   type TargetAdapter,
   type TargetResolution,
-} from "../../../../sdk/src/index.ts";
+} from "../../../src/index.ts";
 import { type HookManifest } from "./protocol.mts";
 
 export * from "./protocol.mts";

@@ -11,7 +11,7 @@ ln -s "$workspaceNodeModules" node_modules
 
 ./node_modules/.bin/tsc --noEmit -p tsconfig.json
 node --test \
-  sdk/test/sdk.test.ts \
-  harnesses/claude-code/adapter/test/adapter.test.ts \
-  harnesses/antigravity-cli/adapter/test/adapter.test.ts \
-  examples/agentree-statusline/test/plugin.test.ts
+  tests/unit/sdk.test.ts \
+  tests/unit/adapters/claude-code.test.ts \
+  tests/unit/adapters/antigravity-cli.test.ts \
+  tests/unit/examples/agentree-statusline.test.ts

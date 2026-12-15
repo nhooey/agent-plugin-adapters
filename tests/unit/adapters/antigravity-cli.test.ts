@@ -11,10 +11,10 @@ import {
   type HookManifest,
   normalizeAntigravityStatuslineTranscriptPath,
   resolveAntigravityStoreDir,
-} from "../src/index.ts";
+} from "../../../adapters/antigravity-cli/src/index.ts";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..", "..");
-const CLAIMS_ROOT = path.join(REPO_ROOT, "harnesses", "antigravity-cli", "claims");
+const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
+const CLAIMS_ROOT = path.join(REPO_ROOT, "tests", "claims", "antigravity-cli");
 
 const collectFiles = (dir: string): ReadonlyArray<string> =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -186,8 +186,8 @@ describe("Antigravity CLI wire protocol against recorded claim fixtures", () => 
     );
 
     const sourceRoots = [
-      path.join(REPO_ROOT, "sdk", "src"),
-      path.join(REPO_ROOT, "harnesses", "antigravity-cli", "adapter", "src"),
+      path.join(REPO_ROOT, "src"),
+      path.join(REPO_ROOT, "adapters", "antigravity-cli", "src"),
     ];
     const sourceFiles = sourceRoots
       .flatMap(collectFiles)

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test 'sdk/test/*.test.ts' 'harnesses/*/adapter/test/*.test.ts' 'examples/*/test/*.test.ts'",
+    "test": "node --test 'tests/unit/**/*.test.ts'",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
