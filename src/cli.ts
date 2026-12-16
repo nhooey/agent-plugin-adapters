@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { antigravityCliAdapter } from "../../harnesses/antigravity-cli/adapter/src/index.ts";
-import { claudeCodeAdapter } from "../../harnesses/claude-code/adapter/src/index.ts";
+import { antigravityCliAdapter } from "../adapters/antigravity-cli/src/index.ts";
+import { claudeCodeAdapter } from "../adapters/claude-code/src/index.ts";
 import {
   buildPluginBundles,
   type BuiltTargetBundle,
@@ -50,7 +50,7 @@ export const parseCliArgs = (
   const [subcommand, pluginModuleArg] = parsed.positionals;
   if (subcommand !== "build" || pluginModuleArg === undefined) {
     return err(
-      "Usage: node sdk/src/cli.ts build <plugin-module.ts> --out <dir> [--target <id>] [--node-bin <path>] [--runtime-dir <dir>] [--report <file>]",
+      "Usage: node src/cli.ts build <plugin-module.ts> --out <dir> [--target <id>] [--node-bin <path>] [--runtime-dir <dir>] [--report <file>]",
     );
   }
   const outDir = parsed.values.out;

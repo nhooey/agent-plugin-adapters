@@ -22,11 +22,10 @@
     "types": ["node"]
   },
   "include": [
-    "sdk/src/**/*.ts",
-    "sdk/test/**/*.ts",
-    "harnesses/*/adapter/src/**/*.ts",
-    "harnesses/*/adapter/src/**/*.mts",
-    "harnesses/*/adapter/test/**/*.ts",
-    "examples/**/*.ts"
+    "src/**/*.ts",
+    "adapters/*/src/**/*.ts",
+    "adapters/*/src/**/*.mts",
+    "examples/**/*.ts",
+    "tests/unit/**/*.ts"
   ]
 }

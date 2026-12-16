@@ -22,11 +22,11 @@ Five claims were tested against `agy` 1.5.22, uncovering four undocumented behav
 
 | Claim ID | Outcome on 1.5.22 | Design impact |
 | --- | --- | --- |
-| [`antigravity-cli/statusline/stdin-and-multiline-stdout`](../../harnesses/antigravity-cli/claims/statusline/stdin-and-multiline-stdout/claim.toml) | ✅ | Emit a companion `statusline` command for the full multi-row grid, normalizing `transcript_path` when `.gemini/antigravity/` is absent on disk |
-| [`antigravity-cli/hooks/pre-tool-use-invoke-subagent-overwrite`](../../harnesses/antigravity-cli/claims/hooks/pre-tool-use-invoke-subagent-overwrite/claim.toml) | ✅ | Decode top-level `Prompt`, `Role`, `TypeName`, and `Model` on `invoke_subagent` and encode `overwrite` patches |
-| [`antigravity-cli/hooks/pre-invocation-system-message-and-user-markdown`](../../harnesses/antigravity-cli/claims/hooks/pre-invocation-system-message-and-user-markdown/claim.toml) | ✅ | Gate one-shot `onPrompt` context on `invocationNum === 0`, and mark inline turn receipts unsupported (`off`) on `antigravity-cli` |
-| [`antigravity-cli/transcripts/subagent-uri-and-token-steps`](../../harnesses/antigravity-cli/claims/transcripts/subagent-uri-and-token-steps/claim.toml) | ✅ | Fold `PLANNER_RESPONSE` token counts, `(+N/-M lines)` edit summaries, and child `logAbsoluteUri` files without RPC calls |
-| [`antigravity-cli/plugins/validate-strict-and-plugin-env`](../../harnesses/antigravity-cli/claims/plugins/validate-strict-and-plugin-env/claim.toml) | ✅ | Require `version` in emitted `plugin.json`, pin a runtime path where `node` is absent from default `PATH`, and fall back to XDG state when `PLUGIN_DATA` is unset |
+| [`antigravity-cli/statusline/stdin-and-multiline-stdout`](../../tests/claims/antigravity-cli/statusline/stdin-and-multiline-stdout/claim.toml) | ✅ | Emit a companion `statusline` command for the full multi-row grid, normalizing `transcript_path` when `.gemini/antigravity/` is absent on disk |
+| [`antigravity-cli/hooks/pre-tool-use-invoke-subagent-overwrite`](../../tests/claims/antigravity-cli/hooks/pre-tool-use-invoke-subagent-overwrite/claim.toml) | ✅ | Decode top-level `Prompt`, `Role`, `TypeName`, and `Model` on `invoke_subagent` and encode `overwrite` patches |
+| [`antigravity-cli/hooks/pre-invocation-system-message-and-user-markdown`](../../tests/claims/antigravity-cli/hooks/pre-invocation-system-message-and-user-markdown/claim.toml) | ✅ | Gate one-shot `onPrompt` context on `invocationNum === 0`, and mark inline turn receipts unsupported (`off`) on `antigravity-cli` |
+| [`antigravity-cli/transcripts/subagent-uri-and-token-steps`](../../tests/claims/antigravity-cli/transcripts/subagent-uri-and-token-steps/claim.toml) | ✅ | Fold `PLANNER_RESPONSE` token counts, `(+N/-M lines)` edit summaries, and child `logAbsoluteUri` files without RPC calls |
+| [`antigravity-cli/plugins/validate-strict-and-plugin-env`](../../tests/claims/antigravity-cli/plugins/validate-strict-and-plugin-env/claim.toml) | ✅ | Require `version` in emitted `plugin.json`, pin a runtime path where `node` is absent from default `PATH`, and fall back to XDG state when `PLUGIN_DATA` is unset |
 
 ## Minimum vertical slice
 

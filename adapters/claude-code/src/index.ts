@@ -11,7 +11,7 @@ import {
   type StatusSurfaceDecl,
   type TargetAdapter,
   type TargetResolution,
-} from "../../../../sdk/src/index.ts";
+} from "../../../src/index.ts";
 
 export * from "./protocol.ts";
 

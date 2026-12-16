@@ -6,7 +6,7 @@ import {
   decodeClaudePrompt,
   encodeClaudePreToolSubagent,
   encodeClaudePrompt,
-} from "../src/index.ts";
+} from "../../../adapters/claude-code/src/index.ts";
 
 describe("Claude Code wire protocol", () => {
   it("decodes Agent PreToolUse and merges rewrite patches without losing fields", () => {

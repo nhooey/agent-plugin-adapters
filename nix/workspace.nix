@@ -14,9 +14,10 @@ let
     fileset = pkgs.lib.fileset.unions [
       ../package.json
       ../tsconfig.json
-      ../sdk
-      ../harnesses
+      ../src
+      ../adapters
       ../examples
+      ../tests
     ];
   };
 in

@@ -40,14 +40,14 @@
             value = "${workspaceNodeModules}/node_modules";
           }
         ];
-        devshell.startup.link-node-modules.text = builtins.readFile ../nix/link-node-modules.sh;
+        devshell.startup.link-node-modules.text = builtins.readFile ../scripts/link-node-modules.sh;
         commands = [
           # build
           {
             category = "build";
             name = "plugin-build";
             help = "emit per-harness plugin bundles from a PluginSpec module";
-            command = ''node "$PRJ_ROOT/sdk/src/cli.ts" "$@"'';
+            command = ''node "$PRJ_ROOT/src/cli.ts" "$@"'';
           }
 
           # test
@@ -55,7 +55,7 @@
             category = "test";
             name = "tests";
             help = "run SDK, adapter, and example plugin test suites";
-            command = ''node --test "$PRJ_ROOT/sdk/test/sdk.test.ts" "$PRJ_ROOT/harnesses/claude-code/adapter/test/adapter.test.ts" "$PRJ_ROOT/harnesses/antigravity-cli/adapter/test/adapter.test.ts" "$PRJ_ROOT/examples/agentree-statusline/test/plugin.test.ts" "$@"'';
+            command = ''node --test "$PRJ_ROOT/tests/unit/sdk.test.ts" "$PRJ_ROOT/tests/unit/adapters/claude-code.test.ts" "$PRJ_ROOT/tests/unit/adapters/antigravity-cli.test.ts" "$PRJ_ROOT/tests/unit/examples/agentree-statusline.test.ts" "$@"'';
           }
           {
             category = "test";
@@ -77,7 +77,7 @@
               workspaceNodeModules = "${workspaceNodeModules}/node_modules";
             }
             ''
-              bash ${../nix/check-workspace.sh}
+              bash ${../scripts/check-workspace.sh}
               touch "$out"
             '';
 
