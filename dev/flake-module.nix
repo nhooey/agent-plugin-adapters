@@ -17,6 +17,7 @@
 
       plansPkg = inputs.declarative-plans.packages.${system}.plans;
       markdownSentencePerLinePkg = inputs.document-skills.packages.${system}.markdown-sentence-per-line;
+      harnessSpecsRegistryJson = inputs.agent-harness-specs.lib.registryJsonPath;
     in
     {
       devshells.default = {
@@ -39,6 +40,10 @@
             name = "WORKSPACE_NODE_MODULES";
             value = "${workspaceNodeModules}/node_modules";
           }
+          {
+            name = "AGENT_HARNESS_SPECS_REGISTRY";
+            value = "${harnessSpecsRegistryJson}";
+          }
         ];
         devshell.startup.link-node-modules.text = builtins.readFile ../scripts/link-node-modules.sh;
         commands = [
@@ -55,7 +60,7 @@
             category = "test";
             name = "tests";
             help = "run SDK, adapter, and example plugin test suites";
-            command = ''node --test "$PRJ_ROOT/tests/unit/sdk.test.ts" "$PRJ_ROOT/tests/unit/adapters/claude-code.test.ts" "$PRJ_ROOT/tests/unit/adapters/antigravity-cli.test.ts" "$PRJ_ROOT/tests/unit/examples/agentree-statusline.test.ts" "$@"'';
+            command = ''node --test "$PRJ_ROOT/tests/unit/sdk.test.ts" "$PRJ_ROOT/tests/unit/registry.test.ts" "$PRJ_ROOT/tests/unit/adapters/claude-code.test.ts" "$PRJ_ROOT/tests/unit/adapters/antigravity-cli.test.ts" "$PRJ_ROOT/tests/unit/examples/agentree-statusline.test.ts" "$@"'';
           }
           {
             category = "test";
@@ -75,6 +80,7 @@
               ];
               src = workspaceSrc;
               workspaceNodeModules = "${workspaceNodeModules}/node_modules";
+              AGENT_HARNESS_SPECS_REGISTRY = "${harnessSpecsRegistryJson}";
             }
             ''
               bash ${../scripts/check-workspace.sh}
