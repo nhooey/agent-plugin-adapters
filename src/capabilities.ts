@@ -1,4 +1,10 @@
 import {
+  extractHarnessHookPluginSpec,
+  type HarnessHookPluginSpec,
+  type HarnessRegistry,
+  loadDefaultHarnessRegistryOrThrow,
+} from "./registry.ts";
+import {
   type BuildError,
   type CapabilityFlag,
   type CapabilityMatrix,
@@ -47,104 +53,164 @@ export const CLAUDE_CLAIMS = {
   transcriptJsonl: claimId("claude-code/transcripts/session-and-subagent-jsonl"),
 } as const;
 
-export const DEFAULT_CAPABILITY_MATRIX: CapabilityMatrix = {
+const TARGET_CAPABILITY_CLAIMS: Readonly<
+  Record<TargetId, Readonly<Record<CapabilityFlag, ReadonlyArray<ClaimId>>>>
+> = {
   "claude-code": {
-    "skill.declarative": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.pluginSkillsDeclarative],
-    },
-    "tool.before.deny": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.preToolUseDecisions],
-    },
-    "tool.before.ask": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.preToolUseDecisions],
-    },
-    "tool.before.rewrite": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.preToolUseDecisions],
-    },
-    "prompt.addContext": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.userPromptSubmitContext],
-    },
-    "ui.status.inprocess": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.modStatusSurface],
-    },
-    "ui.status.companion": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.companionStatusline],
-    },
-    "ui.receipt.inline": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.modStatusSurface],
-    },
-    "state.durable": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.pluginDataDir],
-    },
-    "transcript.tokens": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.transcriptJsonl],
-    },
-    "transcript.subagents": {
-      supported: true,
-      claims: [CLAUDE_CLAIMS.transcriptJsonl],
-    },
+    "skill.declarative": [CLAUDE_CLAIMS.pluginSkillsDeclarative],
+    "tool.before.deny": [CLAUDE_CLAIMS.preToolUseDecisions],
+    "tool.before.ask": [CLAUDE_CLAIMS.preToolUseDecisions],
+    "tool.before.rewrite": [CLAUDE_CLAIMS.preToolUseDecisions],
+    "prompt.addContext": [CLAUDE_CLAIMS.userPromptSubmitContext],
+    "ui.status.inprocess": [CLAUDE_CLAIMS.modStatusSurface],
+    "ui.status.companion": [CLAUDE_CLAIMS.companionStatusline],
+    "ui.receipt.inline": [CLAUDE_CLAIMS.modStatusSurface],
+    "state.durable": [CLAUDE_CLAIMS.pluginDataDir],
+    "transcript.tokens": [CLAUDE_CLAIMS.transcriptJsonl],
+    "transcript.subagents": [CLAUDE_CLAIMS.transcriptJsonl],
   },
   "antigravity-cli": {
-    "skill.declarative": {
-      supported: true,
-      claims: [ANTIGRAVITY_CLAIMS.pluginValidateStrictAndEnv],
-    },
-    "tool.before.deny": {
-      supported: true,
-      claims: [ANTIGRAVITY_CLAIMS.preToolUseSubagentOverwrite],
-    },
-    "tool.before.ask": {
-      supported: true,
-      claims: [ANTIGRAVITY_CLAIMS.preToolUseSubagentOverwrite],
-    },
-    "tool.before.rewrite": {
-      supported: true,
-      claims: [ANTIGRAVITY_CLAIMS.preToolUseSubagentOverwrite],
-    },
-    "prompt.addContext": {
-      supported: true,
-      claims: [ANTIGRAVITY_CLAIMS.preInvocationSystemAndUserMarkdown],
-    },
-    "ui.status.inprocess": {
-      supported: false,
-      claims: [ANTIGRAVITY_CLAIMS.statuslineStdinAndMultiline],
-    },
-    "ui.status.companion": {
-      supported: true,
-      claims: [ANTIGRAVITY_CLAIMS.statuslineStdinAndMultiline],
-    },
-    // claim: antigravity-cli/hooks/pre-invocation-system-message-and-user-markdown
-    "ui.receipt.inline": {
-      supported: false,
-      claims: [ANTIGRAVITY_CLAIMS.preInvocationSystemAndUserMarkdown],
-    },
     // claim: antigravity-cli/plugins/validate-strict-and-plugin-env
-    "state.durable": {
-      supported: true,
-      claims: [ANTIGRAVITY_CLAIMS.pluginValidateStrictAndEnv],
-    },
+    "skill.declarative": [ANTIGRAVITY_CLAIMS.pluginValidateStrictAndEnv],
+    // claim: antigravity-cli/hooks/pre-tool-use-invoke-subagent-overwrite
+    "tool.before.deny": [ANTIGRAVITY_CLAIMS.preToolUseSubagentOverwrite],
+    "tool.before.ask": [ANTIGRAVITY_CLAIMS.preToolUseSubagentOverwrite],
+    "tool.before.rewrite": [ANTIGRAVITY_CLAIMS.preToolUseSubagentOverwrite],
+    // claim: antigravity-cli/hooks/pre-invocation-system-message-and-user-markdown
+    "prompt.addContext": [
+      ANTIGRAVITY_CLAIMS.preInvocationSystemAndUserMarkdown,
+    ],
+    // claim: antigravity-cli/statusline/stdin-and-multiline-stdout
+    "ui.status.inprocess": [ANTIGRAVITY_CLAIMS.statuslineStdinAndMultiline],
+    "ui.status.companion": [ANTIGRAVITY_CLAIMS.statuslineStdinAndMultiline],
+    // claim: antigravity-cli/hooks/pre-invocation-system-message-and-user-markdown
+    "ui.receipt.inline": [
+      ANTIGRAVITY_CLAIMS.preInvocationSystemAndUserMarkdown,
+    ],
+    // claim: antigravity-cli/plugins/validate-strict-and-plugin-env
+    "state.durable": [ANTIGRAVITY_CLAIMS.pluginValidateStrictAndEnv],
     // claim: antigravity-cli/transcripts/subagent-uri-and-token-steps
-    "transcript.tokens": {
-      supported: true,
-      claims: [ANTIGRAVITY_CLAIMS.transcriptSubagentAndTokens],
-    },
+    "transcript.tokens": [ANTIGRAVITY_CLAIMS.transcriptSubagentAndTokens],
     // claim: antigravity-cli/transcripts/subagent-uri-and-token-steps
-    "transcript.subagents": {
-      supported: true,
-      claims: [ANTIGRAVITY_CLAIMS.transcriptSubagentAndTokens],
-    },
+    "transcript.subagents": [ANTIGRAVITY_CLAIMS.transcriptSubagentAndTokens],
   },
 };
+
+const hasVerifiedEventCapability = (
+  spec: HarnessHookPluginSpec,
+  eventKeys: ReadonlyArray<string>,
+  capability: string,
+): boolean =>
+  eventKeys.some((key) => {
+    const event = spec.events[key];
+    return (
+      event !== undefined &&
+      event.verificationStatus === "verified" &&
+      event.capabilities.includes(capability)
+    );
+  });
+
+const evaluateCapabilityFlag = (
+  spec: HarnessHookPluginSpec,
+  flag: CapabilityFlag,
+): boolean => {
+  switch (flag) {
+    case "skill.declarative":
+      return spec.surfaces["plugin.skills"] === "verified";
+    case "tool.before.deny":
+      return hasVerifiedEventCapability(spec, ["tool.before_execute"], "block");
+    case "tool.before.ask":
+      return hasVerifiedEventCapability(
+        spec,
+        ["tool.before_execute"],
+        "ask_user",
+      );
+    case "tool.before.rewrite":
+      return hasVerifiedEventCapability(
+        spec,
+        ["tool.before_execute"],
+        "mutate_input",
+      );
+    case "prompt.addContext":
+      return hasVerifiedEventCapability(
+        spec,
+        ["prompt.before_submit", "model.before_call"],
+        "inject_context",
+      );
+    case "ui.status.inprocess":
+      return spec.surfaces["plugin.tui"] === "verified";
+    case "ui.status.companion":
+      return spec.ui["ui.status_line"] === "verified";
+    case "ui.receipt.inline":
+      return spec.surfaces["plugin.tui"] === "verified";
+    case "state.durable":
+      return (
+        spec.executionModel.hookEnvVars["CLAUDE_PLUGIN_DATA"] !== undefined ||
+        spec.executionModel.hookEnvVars["PLUGIN_DATA"] !== undefined
+      );
+    case "transcript.tokens":
+      return spec.transcriptStores["session_jsonl"] === "verified";
+    case "transcript.subagents":
+      return (
+        spec.transcriptElements["transcript.subagent_link"] === "verified"
+      );
+    default: {
+      const exhaustive: never = flag;
+      return exhaustive;
+    }
+  }
+};
+
+export const deriveTargetCapabilitiesFromRegistry = (
+  registry: HarnessRegistry,
+  target: TargetId,
+): Result<TargetCapabilities, string> => {
+  const spec = extractHarnessHookPluginSpec(registry, target);
+  if (!spec.ok) {
+    return spec;
+  }
+  const claimMap = TARGET_CAPABILITY_CLAIMS[target];
+  const entries = (Object.keys(claimMap) as ReadonlyArray<CapabilityFlag>).map(
+    (flag) =>
+      [
+        flag,
+        {
+          supported: evaluateCapabilityFlag(spec.value, flag),
+          claims: claimMap[flag],
+        },
+      ] as const,
+  );
+  return ok(Object.fromEntries(entries) as TargetCapabilities);
+};
+
+export const deriveCapabilityMatrixFromRegistry = (
+  registry: HarnessRegistry,
+): Result<CapabilityMatrix, string> => {
+  const entries = TARGET_IDS.reduce<
+    Result<ReadonlyArray<readonly [TargetId, TargetCapabilities]>, string>
+  >((acc, target) => {
+    if (!acc.ok) {
+      return acc;
+    }
+    const caps = deriveTargetCapabilitiesFromRegistry(registry, target);
+    return caps.ok ? ok([...acc.value, [target, caps.value] as const]) : caps;
+  }, ok([]));
+  return entries.ok
+    ? ok(Object.fromEntries(entries.value) as CapabilityMatrix)
+    : entries;
+};
+
+const loadDefaultCapabilityMatrix = (): CapabilityMatrix => {
+  const registry = loadDefaultHarnessRegistryOrThrow();
+  const matrix = deriveCapabilityMatrixFromRegistry(registry);
+  if (!matrix.ok) {
+    throw new Error(matrix.error);
+  }
+  return matrix.value;
+};
+
+export const DEFAULT_CAPABILITY_MATRIX: CapabilityMatrix =
+  loadDefaultCapabilityMatrix();
 
 const uniqueClaims = (
   lists: ReadonlyArray<ReadonlyArray<ClaimId>>,
@@ -246,9 +312,7 @@ export const resolveTargetCapabilities = (
     );
     return next.ok ? ok([...acc.value, next.value]) : next;
   }, ok([]));
-  return resolved.ok
-    ? ok({ target, features: resolved.value })
-    : resolved;
+  return resolved.ok ? ok({ target, features: resolved.value }) : resolved;
 };
 
 export const resolveAllTargets = (

@@ -3,7 +3,11 @@ import {
   type BuildError,
   type EmitOptions,
   type EmittedFile,
+  err,
+  extractHarnessHookPluginSpec,
   type FeatureDecl,
+  type HarnessRegistry,
+  loadDefaultHarnessRegistryOrThrow,
   ok,
   type PluginSpec,
   type ResolvedFeature,
@@ -53,6 +57,7 @@ const emitFeatureFiles = (
   feature: FeatureDecl,
   resolved: ResolvedFeature,
   options: EmitOptions,
+  hookFilePath: string,
 ): ReadonlyArray<EmittedFile> => {
   if (resolved.mode === "off") {
     return [];
@@ -87,7 +92,7 @@ const emitFeatureFiles = (
     case "surface.status": {
       if (resolved.mode === "native" && feature.claudeMod !== undefined) {
         const hooksJson: EmittedFile = {
-          relativePath: "hooks/hooks.json",
+          relativePath: hookFilePath,
           kind: "text",
           content: `${JSON.stringify({ modules: [feature.claudeMod.entryModule] })}\n`,
         };
@@ -112,13 +117,36 @@ const emitFeatureFiles = (
   }
 };
 
-export const claudeCodeAdapter: TargetAdapter = {
+export const createClaudeCodeAdapter = (
+  registry: HarnessRegistry,
+): TargetAdapter => ({
   target: "claude-code",
   emit: (
     plugin: PluginSpec,
     resolution: TargetResolution,
     options: EmitOptions,
   ): Result<ReadonlyArray<EmittedFile>, BuildError> => {
+    const specResult = extractHarnessHookPluginSpec(registry, "claude-code");
+    if (!specResult.ok) {
+      return err({
+        target: "claude-code",
+        featureId: plugin.metadata.name,
+        message: specResult.error,
+        missingFlags: [],
+      });
+    }
+    const manifestPath = specResult.value.packaging.manifest;
+    const hookFilePath = specResult.value.packaging.hookFilePath;
+    if (manifestPath === null || hookFilePath === null) {
+      return err({
+        target: "claude-code",
+        featureId: plugin.metadata.name,
+        message:
+          "Registry entry for 'claude-code' is missing packaging.manifest or packaging.hook_file_path",
+        missingFlags: [],
+      });
+    }
+
     const statusSurface = findStatusSurface(plugin.features);
     const statusResolved =
       statusSurface !== undefined
@@ -130,7 +158,7 @@ export const claudeCodeAdapter: TargetAdapter = {
         : undefined;
 
     const manifestFile: EmittedFile = {
-      relativePath: ".claude-plugin/plugin.json",
+      relativePath: manifestPath,
       kind: "text",
       content: renderClaudeManifest(plugin, typesEntry),
     };
@@ -138,7 +166,7 @@ export const claudeCodeAdapter: TargetAdapter = {
     const featureFiles = plugin.features.flatMap((feature) => {
       const resolved = findResolved(resolution, feature.id);
       return resolved !== undefined
-        ? emitFeatureFiles(feature, resolved, options)
+        ? emitFeatureFiles(feature, resolved, options, hookFilePath)
         : [];
     });
 
@@ -152,4 +180,8 @@ export const claudeCodeAdapter: TargetAdapter = {
 
     return ok(uniqueFiles);
   },
-};
+});
+
+export const claudeCodeAdapter: TargetAdapter = createClaudeCodeAdapter(
+  loadDefaultHarnessRegistryOrThrow(),
+);

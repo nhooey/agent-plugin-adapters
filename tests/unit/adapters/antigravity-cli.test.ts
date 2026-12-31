@@ -50,7 +50,7 @@ describe("Antigravity CLI wire protocol against recorded claim fixtures", () => 
       injectSteps: [
         {
           systemMessage: {
-            message: "ETA rule",
+            systemMessage: "ETA rule",
           },
         },
       ],
@@ -140,7 +140,9 @@ describe("Antigravity CLI wire protocol against recorded claim fixtures", () => 
     assert.equal(firstTurn.ok, true);
     if (firstTurn.ok) {
       assert.deepEqual(JSON.parse(firstTurn.value), {
-        injectSteps: [{ systemMessage: { message: "⛳ ETA instruction" } }],
+        injectSteps: [
+          { systemMessage: { systemMessage: "⛳ ETA instruction" } },
+        ],
       });
     }
 

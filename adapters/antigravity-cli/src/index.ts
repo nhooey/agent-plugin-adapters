@@ -5,7 +5,10 @@ import {
   type EmitOptions,
   type EmittedFile,
   err,
+  extractHarnessHookPluginSpec,
   type FeatureDecl,
+  type HarnessRegistry,
+  loadDefaultHarnessRegistryOrThrow,
   ok,
   type PluginSpec,
   type PromptHookDecl,
@@ -61,6 +64,8 @@ const renderStatuslineWrapper = (
 const renderAntigravityHooksJson = (
   pluginName: string,
   nodeBin: string,
+  preInvocationEventName: string,
+  preToolUseEventName: string,
   hasPromptHooks: boolean,
   hasSubagentGuards: boolean,
 ): string => {
@@ -69,7 +74,7 @@ const renderAntigravityHooksJson = (
     // claim: antigravity-cli/hooks/pre-invocation-system-message-and-user-markdown
     ...(hasPromptHooks
       ? {
-          PreInvocation: [
+          [preInvocationEventName]: [
             {
               type: "command",
               command,
@@ -81,7 +86,7 @@ const renderAntigravityHooksJson = (
     // claim: antigravity-cli/hooks/pre-tool-use-invoke-subagent-overwrite
     ...(hasSubagentGuards
       ? {
-          PreToolUse: [
+          [preToolUseEventName]: [
             {
               matcher: "invoke_subagent",
               hooks: [
@@ -178,15 +183,50 @@ const emitStatusSurface = (
   });
 };
 
-export const antigravityCliAdapter: TargetAdapter = {
+export const createAntigravityCliAdapter = (
+  registry: HarnessRegistry,
+): TargetAdapter => ({
   target: "antigravity-cli",
   emit: (
     plugin: PluginSpec,
     resolution: TargetResolution,
     options: EmitOptions,
   ): Result<ReadonlyArray<EmittedFile>, BuildError> => {
+    const specResult = extractHarnessHookPluginSpec(
+      registry,
+      "antigravity-cli",
+    );
+    if (!specResult.ok) {
+      return err({
+        target: "antigravity-cli",
+        featureId: plugin.metadata.name,
+        message: specResult.error,
+        missingFlags: [],
+      });
+    }
+    const manifestPath = specResult.value.packaging.manifest;
+    const hookFilePath = specResult.value.packaging.hookFilePath;
+    const preInvocationEventName =
+      specResult.value.events["model.before_call"]?.nativeName ?? null;
+    const preToolUseEventName =
+      specResult.value.events["tool.before_execute"]?.nativeName ?? null;
+    if (
+      manifestPath === null ||
+      hookFilePath === null ||
+      preInvocationEventName === null ||
+      preToolUseEventName === null
+    ) {
+      return err({
+        target: "antigravity-cli",
+        featureId: plugin.metadata.name,
+        message:
+          "Registry entry for 'antigravity-cli' is missing required packaging paths or hook event names",
+        missingFlags: [],
+      });
+    }
+
     const manifestFile: EmittedFile = {
-      relativePath: "plugin.json",
+      relativePath: manifestPath,
       kind: "text",
       content: renderAntigravityManifest(plugin),
     };
@@ -219,11 +259,13 @@ export const antigravityCliAdapter: TargetAdapter = {
               })),
             };
             const hooksJson: EmittedFile = {
-              relativePath: "hooks.json",
+              relativePath: hookFilePath,
               kind: "text",
               content: renderAntigravityHooksJson(
                 plugin.metadata.name,
                 options.nodeBin,
+                preInvocationEventName,
+                preToolUseEventName,
                 activePromptHooks.length > 0,
                 activeSubagentGuards.length > 0,
               ),
@@ -326,4 +368,8 @@ export const antigravityCliAdapter: TargetAdapter = {
 
     return ok(deduplicated);
   },
-};
+});
+
+export const antigravityCliAdapter: TargetAdapter = createAntigravityCliAdapter(
+  loadDefaultHarnessRegistryOrThrow(),
+);
