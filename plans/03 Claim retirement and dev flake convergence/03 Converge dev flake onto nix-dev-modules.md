@@ -1,10 +1,10 @@
 ---
-state: proposed
+state: approved
 touches:
   - dev/flake.nix
   - dev/flake.lock
   - dev/flake-module.nix
-observed-commit: 78ecbd4
+observed-commit: d06feef
 ---
 
 # Converge dev flake onto nix-dev-modules
