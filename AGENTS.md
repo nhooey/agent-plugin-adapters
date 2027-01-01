@@ -8,8 +8,9 @@ See `README.md`.
 ## Layout
 
 - `src/`: the pure TypeScript compiler core (`types.ts`, `schema.ts` YAML + Valibot `plugin.yaml` loader, `registry.ts` `agent-harness-specs` reader, `capabilities.ts` registry-derived matrix and fallback resolver, `protocol.ts` unified `HookProtocol` seam, `build.ts` deterministic bundle builder, and `cli.ts`).
-- `adapters/<harness>/`: per-harness target adapters (`src/index.ts`, `src/protocol.ts`, and optional `runtime/` templates).
-  Every branch on an empirical harness behaviour carries a `// claim: <id>` comment checked against passing `results.json` records.
+- `adapters/<harness>/`: per-harness target adapters (`antigravity-cli`, `claude-code`, `codex`, `opencode`) with `src/index.ts`, `src/protocol.ts`, and optional `runtime/` templates.
+  Every branch on an empirical Antigravity harness behaviour carries a `// claim: <id>` comment checked against passing `results.json` records.
+- `nix/`: pure Nix workspace helpers (`workspace.nix`) and the exported `flake.lib.mkPluginBundles` builder (`mk-plugin-bundles.nix`).
 - `tests/`: consolidated unit suites (`tests/unit/`), per-harness claims (`tests/claims/<harness>/<category>/<slug>/{claim.toml,results.json,fixtures/}`), and probe fixtures (`tests/fixtures/<harness>/`).
 - `scripts/`: repo-internal build and workspace shell scripts wired from `flake.nix` and `dev/flake-module.nix`.
 - `examples/agentree-statusline/`: the `agentree-statusline` plugin declared in `plugin.yaml` and emitted for `claude-code` and `antigravity-cli`.

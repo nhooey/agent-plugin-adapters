@@ -50,6 +50,12 @@
         };
       };
 
+      flake.lib = {
+        mkPluginBundles = import ./nix/mk-plugin-bundles.nix {
+          harnessSpecsRegistryJson = inputs.agent-harness-specs.lib.registryJsonPath;
+        };
+      };
+
       perSystem =
         { pkgs, ... }:
         let
@@ -61,6 +67,9 @@
             workspaceTree
             ;
           harnessSpecsRegistryJson = inputs.agent-harness-specs.lib.registryJsonPath;
+          mkPluginBundles = import ./nix/mk-plugin-bundles.nix {
+            inherit harnessSpecsRegistryJson;
+          };
 
           pluginBuildCli = pkgs.writeShellApplication {
             name = "plugin-build";
@@ -73,19 +82,22 @@
             };
             text = builtins.readFile ./scripts/plugin-build.sh;
           };
+
+          agentreeBundles = mkPluginBundles {
+            inherit pkgs;
+            name = "agentree-statusline-bundles";
+            src = "${workspaceSrc}/examples/agentree-statusline";
+            targets = [
+              "claude-code"
+              "antigravity-cli"
+            ];
+          };
         in
         {
           packages = {
             default = pluginBuildCli;
             plugin-build = pluginBuildCli;
-            agentree-statusline-bundles =
-              pkgs.runCommand "agentree-statusline-bundles"
-                {
-                  nativeBuildInputs = [ pluginBuildCli ];
-                }
-                ''
-                  plugin-build build ${workspaceSrc}/examples/agentree-statusline/plugin.yaml --out "$out" --node-bin ${nodejs}/bin/node
-                '';
+            agentree-statusline-bundles = agentreeBundles.all;
           };
         };
     };

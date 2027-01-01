@@ -1,5 +1,5 @@
 ---
-state: approved
+state: implemented
 needs:
   - add-codex-adapter-with-ask-to-deny-lowering
   - add-opencode-v2-esm-adapter-and-subprocess-shim

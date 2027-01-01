@@ -1,6 +1,8 @@
 export const TARGET_IDS = [
   "claude-code",
   "antigravity-cli",
+  "codex",
+  "opencode",
 ] as const;
 
 export type TargetId = (typeof TARGET_IDS)[number];

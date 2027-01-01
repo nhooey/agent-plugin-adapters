@@ -15,4 +15,6 @@ node --test \
   tests/unit/registry.test.ts \
   tests/unit/adapters/claude-code.test.ts \
   tests/unit/adapters/antigravity-cli.test.ts \
+  tests/unit/adapters/codex.test.ts \
+  tests/unit/adapters/opencode.test.ts \
   tests/unit/examples/agentree-statusline.test.ts
