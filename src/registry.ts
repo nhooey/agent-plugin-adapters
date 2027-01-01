@@ -22,6 +22,13 @@ export type HarnessWireProtocol = {
   readonly output: string;
 };
 
+export type HarnessWireSchema = {
+  readonly envelopeStyle: string;
+  readonly exitCodeBlock: number | null;
+  readonly askFallback?: string;
+  readonly verdictMap: Readonly<Record<string, string>>;
+};
+
 export type HarnessExecutionModel = {
   readonly configFiles: ReadonlyArray<string>;
   readonly configShapes: ReadonlyArray<string>;
@@ -32,6 +39,7 @@ export type HarnessExecutionModel = {
   readonly timeoutConfigurable: boolean;
   readonly defaultTimeoutSeconds: number | null;
   readonly wireProtocol: HarnessWireProtocol;
+  readonly wireSchema?: HarnessWireSchema;
 };
 
 export type HarnessLifecycleEventSpec = {
@@ -65,6 +73,7 @@ export type HarnessHookPluginSpec = {
   readonly executionModel: HarnessExecutionModel;
   readonly events: Readonly<Record<string, HarnessLifecycleEventSpec>>;
   readonly tools: Readonly<Record<string, HarnessToolMappingSpec>>;
+  readonly hookToolAliases: Readonly<Record<string, ReadonlyArray<string>>>;
   readonly packaging: HarnessPluginPackaging;
   readonly surfaces: Readonly<Record<string, string>>;
   readonly ui: Readonly<Record<string, string>>;
@@ -99,6 +108,35 @@ const asStringRecord = (value: unknown): Readonly<Record<string, string>> =>
         ),
       )
     : {};
+
+const asStringArrayRecord = (
+  value: unknown,
+): Readonly<Record<string, ReadonlyArray<string>>> =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).map(([key, entry]) => [
+          key,
+          asStringArray(entry),
+        ]),
+      )
+    : {};
+
+const extractWireSchema = (value: unknown): HarnessWireSchema | undefined => {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const envelopeStyle = asStringOrNull(value["envelope_style"]);
+  if (envelopeStyle === null) {
+    return undefined;
+  }
+  const askFallback = asStringOrNull(value["ask_fallback"]);
+  return {
+    envelopeStyle,
+    exitCodeBlock: asNumberOrNull(value["exit_code_block"]),
+    ...(askFallback !== null ? { askFallback } : {}),
+    verdictMap: asStringRecord(value["verdict_map"]),
+  };
+};
 
 const asStringOrNull = (value: unknown): string | null =>
   typeof value === "string" ? value : null;
@@ -308,6 +346,7 @@ export const extractHarnessHookPluginSpec = (
     ? exec["timeout_defaults"]
     : {};
   const rawWire = isRecord(exec["wire_protocol"]) ? exec["wire_protocol"] : {};
+  const wireSchema = extractWireSchema(exec["wire_schema"]);
 
   const manifestEntry = isRecord(packaging["packaging.manifest"])
     ? packaging["packaging.manifest"]
@@ -345,10 +384,14 @@ export const extractHarnessHookPluginSpec = (
         input: asStringOrNull(rawWire["input"]) ?? "",
         output: asStringOrNull(rawWire["output"]) ?? "",
       },
+      ...(wireSchema !== undefined ? { wireSchema } : {}),
     },
     events: extractLifecycleEvents(lifecycle["events"]),
     tools: isRecord(toolsSection)
       ? extractToolMappings(toolsSection["tools"])
+      : {},
+    hookToolAliases: isRecord(toolsSection)
+      ? asStringArrayRecord(toolsSection["hook_tool_aliases"])
       : {},
     packaging: {
       manifest: asStringOrNull(manifestEntry["value"]),

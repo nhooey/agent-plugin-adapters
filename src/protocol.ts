@@ -116,8 +116,9 @@ export const resolveToolMatcherNames = (
   const fromRegistry = (spec.tools[registryKey]?.mappings ?? [])
     .map((mapping) => mapping.nativeName)
     .filter((name) => !name.includes("<"));
+  const fromHookAliases = spec.hookToolAliases[registryKey] ?? [];
   const aliases = extraAliases[operation] ?? [];
-  return Array.from(new Set([...fromRegistry, ...aliases]));
+  return Array.from(new Set([...fromRegistry, ...fromHookAliases, ...aliases]));
 };
 
 export const buildToolOperationLookup = (

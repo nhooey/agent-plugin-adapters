@@ -20,14 +20,12 @@ export type CodexToolConfig = {
   readonly toolOperations: Readonly<Record<string, CanonicalOperation>>;
   readonly preToolEventName: string;
   readonly promptEventName: string;
+  readonly askFallbackDecision: "deny" | "ask";
 };
 
 export const CODEX_EXTRA_TOOL_ALIASES: Readonly<
   Partial<Record<CanonicalOperation, ReadonlyArray<string>>>
 > = {
-  shell: ["Bash"],
-  edit: ["Edit"],
-  write: ["Write"],
   subagent: ["Agent"],
 };
 
@@ -49,6 +47,7 @@ export const DEFAULT_CODEX_TOOL_CONFIG: CodexToolConfig = {
   },
   preToolEventName: "PreToolUse",
   promptEventName: "UserPromptSubmit",
+  askFallbackDecision: "deny",
 };
 
 export const codexToolConfigFromSpec = (
@@ -61,6 +60,8 @@ export const codexToolConfigFromSpec = (
   promptEventName:
     spec.events["prompt.before_submit"]?.nativeName ??
     DEFAULT_CODEX_TOOL_CONFIG.promptEventName,
+  askFallbackDecision:
+    spec.executionModel.wireSchema?.askFallback === "ask" ? "ask" : "deny",
 });
 
 const mapCodexPatch = (
@@ -189,13 +190,14 @@ export const createCodexProtocol = (
         };
       case "ask":
       case "force_ask":
-        // Codex gap `no_ask_decision`: emitting "ask" fails open, so lower
-        // fail-closed to "deny" while preserving the policy reason.
+        // Codex gap `no_ask_decision` (`wire_schema.ask_fallback: "deny"`):
+        // emitting "ask" fails open, so lower fail-closed to the registry's
+        // configured fallback decision while preserving the policy reason.
         return {
           hookSpecificOutput: {
             hookEventName: config.preToolEventName,
-            permissionDecision: "deny",
-            permissionDecisionReason: `${answer.reason} (lowered from ${answer.decision} to deny: Codex gap no_ask_decision)`,
+            permissionDecision: config.askFallbackDecision,
+            permissionDecisionReason: `${answer.reason} (lowered from ${answer.decision} to ${config.askFallbackDecision}: Codex gap no_ask_decision)`,
           },
         };
       case "remind":
