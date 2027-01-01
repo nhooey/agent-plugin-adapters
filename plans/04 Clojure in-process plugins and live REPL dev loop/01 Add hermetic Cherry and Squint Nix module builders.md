@@ -1,7 +1,5 @@
 ---
 state: proposed
-needs:
-  - 02 Four-harness adapters and Nix builder API/goal
 touches:
   - package.json
   - package-lock.json

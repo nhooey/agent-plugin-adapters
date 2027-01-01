@@ -33,7 +33,7 @@ Retire the pre-`citena` local `tests/claims/` directory and hardcoded claim-ID t
 ### Non-Goals
 
 - **`nhooey/citena` core schema cutover and lockstep migration of `nhooey/agent-harness-specs`:** owned externally and tracked here only as `agent-harness-specs-citena-cutover-gate`.
-- **Adding `codex` / `opencode` adapters or Clojure in-process compilation:** owned by [02 Four-harness adapters and Nix builder API](<../02 Four-harness adapters and Nix builder API/_0-overview.md>) and [04 Clojure in-process plugins and live REPL dev loop](<../04 Clojure in-process plugins and live REPL dev loop/_0-overview.md>).
+- **Clojure in-process compilation and dev REPL shims:** owned by [04 Clojure in-process plugins and live REPL dev loop](<../04 Clojure in-process plugins and live REPL dev loop/_0-overview.md>).
 
 ### Rabbit Holes
 

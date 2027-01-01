@@ -40,7 +40,6 @@ Enable authoring in-process `opencode` plugins and `claude-code` React/Ink mods 
 ### Non-Goals
 
 - **Rewriting the `agent-plugin-adapters` bundle compiler (`src/`) in Clojure:** `src/` remains lean Node 26 TypeScript unless a separate rewrite plan is approved.
-- **Core `codex` and `opencode` adapter contracts and `flake.lib.mkPluginBundles`:** owned by [02 Four-harness adapters and Nix builder API](<../02 Four-harness adapters and Nix builder API/_0-overview.md>).
 - **Full ClojureScript (`shadow-cljs` / Google Closure Compiler) web applications:** outside scope for lightweight harness plugins.
 
 ### Rabbit Holes
@@ -54,8 +53,7 @@ Enable authoring in-process `opencode` plugins and `claude-code` React/Ink mods 
 
 ```mermaid
 flowchart LR
-  p02["Plan 02 Goal (4-harness adapters + mkPluginBundles)"] --> b1["01 mkCherryModule + mkSquintModule"]
-  b1 --> b2["02 Shared .cljc guard example (bb + OpenCode)"]
+  b1["01 mkCherryModule + mkSquintModule"] --> b2["02 Shared .cljc guard example (bb + OpenCode)"]
   b1 --> b3["03 Opt-in dev REPL forwarding + hot-reload shim"]
 ```
 
