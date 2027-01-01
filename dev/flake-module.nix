@@ -7,6 +7,7 @@
   imports = [
     inputs.devshell.flakeModule
     inputs.treefmt-nix.flakeModule
+    inputs.nix-dev-modules.flakeModules.default
   ];
 
   perSystem =
@@ -81,6 +82,22 @@
         ];
       };
 
+      nixDevModules = {
+        plansCheck = {
+          enable = true;
+          root = ../.;
+          plansPackage = plansPkg;
+        };
+        treefmtPresets = {
+          enable = true;
+          markdown = false;
+          shell = false;
+          inherit markdownSentencePerLinePkg;
+        };
+        devFlakeInputShadowing.enable = true;
+        flakeLockHygiene.enable = true;
+      };
+
       checks = {
         workspace =
           pkgs.runCommand "agent-plugin-adapters-workspace-checks"
@@ -96,22 +113,6 @@
             }
             ''
               bash ${../scripts/check-workspace.sh}
-              touch "$out"
-            '';
-
-        plans =
-          pkgs.runCommand "plans-check"
-            {
-              nativeBuildInputs = [
-                plansPkg
-                pkgs.jq
-              ];
-            }
-            ''
-              set -euo pipefail
-              out_json=$(plans -C ${self} check --json)
-              echo "$out_json"
-              jq -e '.ok == true and (.errors | length == 0) and (.warnings | length == 0)' <<<"$out_json" >/dev/null
               touch "$out"
             '';
 
@@ -137,15 +138,6 @@
             test -f ${fourHarnessBundles.byTarget.opencode}/package.json
             touch "$out"
           '';
-      };
-
-      treefmt = {
-        projectRootFile = "flake.nix";
-        programs.nixfmt.enable = true;
-        settings.formatter.markdown-sentence-per-line = {
-          command = pkgs.lib.getExe markdownSentencePerLinePkg;
-          includes = [ "*.md" ];
-        };
       };
     };
 }
