@@ -4,6 +4,8 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { antigravityCliAdapter } from "../adapters/antigravity-cli/src/index.ts";
 import { claudeCodeAdapter } from "../adapters/claude-code/src/index.ts";
+import { codexAdapter } from "../adapters/codex/src/index.ts";
+import { openCodeAdapter } from "../adapters/opencode/src/index.ts";
 import {
   buildPluginBundles,
   type BuiltTargetBundle,
@@ -20,6 +22,8 @@ import {
 export const DEFAULT_ADAPTERS: ReadonlyArray<TargetAdapter> = [
   claudeCodeAdapter,
   antigravityCliAdapter,
+  codexAdapter,
+  openCodeAdapter,
 ];
 
 type CliCommand = {

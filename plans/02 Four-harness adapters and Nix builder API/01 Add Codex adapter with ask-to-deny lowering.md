@@ -1,5 +1,5 @@
 ---
-state: approved
+state: implemented
 touches:
   - src/types.ts
   - src/capabilities.ts

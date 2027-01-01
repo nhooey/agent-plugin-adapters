@@ -21,9 +21,14 @@ describe("examples/agentree-statusline dual-target build from plugin.yaml", () =
       throw new Error(loaded.error);
     }
 
-    const built = buildPluginBundles(loaded.value, DEFAULT_ADAPTERS, {
-      nodeBin: process.execPath,
-    });
+    const built = buildPluginBundles(
+      loaded.value,
+      DEFAULT_ADAPTERS,
+      {
+        nodeBin: process.execPath,
+      },
+      ["claude-code", "antigravity-cli"],
+    );
     if (!built.ok) {
       throw new Error(built.error.message);
     }

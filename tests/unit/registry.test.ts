@@ -15,6 +15,20 @@ import {
   createClaudeCodeProtocol,
 } from "../../adapters/claude-code/src/index.ts";
 import {
+  codexAdapter,
+  codexToolConfigFromSpec,
+  createCodexAdapter,
+  createCodexProtocol,
+} from "../../adapters/codex/src/index.ts";
+import {
+  createOpenCodeAdapter,
+  createOpenCodeProtocol,
+  openCodeAdapter,
+  openCodeToolConfigFromSpec,
+} from "../../adapters/opencode/src/index.ts";
+import { DEFAULT_ADAPTERS } from "../../src/cli.ts";
+import {
+  buildPluginBundles,
   buildTargetBundle,
   DEFAULT_CAPABILITY_MATRIX,
   deriveCapabilityMatrixFromRegistry,
@@ -265,5 +279,139 @@ describe("Adapter contract parity with agent-harness-specs", () => {
     const customAgyPaths = customAgy.value.files.map((f) => f.relativePath);
     assert.ok(customAgyPaths.includes("custom/agy-manifest.json"));
     assert.ok(customAgyPaths.includes("custom/agy-hooks.json"));
+
+    const guardPlugin = loadPluginYaml(
+      path.join(
+        REPO_ROOT,
+        "tests",
+        "unit",
+        "fixtures",
+        "four-harness-guard",
+        "plugin.yaml",
+      ),
+    );
+    if (!guardPlugin.ok) {
+      throw new Error(guardPlugin.error);
+    }
+
+    const baseCodex = base.harnesses["codex"];
+    const baseOpenCode = base.harnesses["opencode"];
+    assert.ok(baseCodex !== undefined && baseOpenCode !== undefined);
+
+    const fourHarnessCustomRegistry: HarnessRegistry = {
+      ...customRegistry,
+      harnesses: {
+        ...customRegistry.harnesses,
+        codex: cloneWithPaths(
+          baseCodex,
+          "custom/codex-manifest.json",
+          "custom/codex-hooks.json",
+        ),
+        opencode: cloneWithPaths(
+          baseOpenCode,
+          "custom/opencode-package.json",
+          "custom/opencode-hooks.json",
+        ),
+      },
+    };
+
+    const customCodex = buildTargetBundle(
+      guardPlugin.value,
+      createCodexAdapter(fourHarnessCustomRegistry),
+      { nodeBin: "node" },
+    );
+    if (!customCodex.ok) {
+      throw new Error(customCodex.error.message);
+    }
+    const customCodexPaths = customCodex.value.files.map((f) => f.relativePath);
+    assert.ok(customCodexPaths.includes("custom/codex-manifest.json"));
+    assert.ok(customCodexPaths.includes("custom/codex-hooks.json"));
+
+    const customOpenCode = buildTargetBundle(
+      guardPlugin.value,
+      createOpenCodeAdapter(fourHarnessCustomRegistry),
+      { nodeBin: "node" },
+    );
+    if (!customOpenCode.ok) {
+      throw new Error(customOpenCode.error.message);
+    }
+    const customOpenCodePaths = customOpenCode.value.files.map(
+      (f) => f.relativePath,
+    );
+    assert.ok(customOpenCodePaths.includes("custom/opencode-package.json"));
+  });
+
+  it("builds a cross-harness guard across all four canonical targets in lockstep with registry specs", () => {
+    const loaded = loadPluginYaml(
+      path.join(
+        REPO_ROOT,
+        "tests",
+        "unit",
+        "fixtures",
+        "four-harness-guard",
+        "plugin.yaml",
+      ),
+    );
+    if (!loaded.ok) {
+      throw new Error(loaded.error);
+    }
+
+    const registry = loadDefaultHarnessRegistryOrThrow();
+    const specs = extractAllHarnessHookPluginSpecs(registry);
+    if (!specs.ok) {
+      throw new Error(specs.error);
+    }
+
+    const codexProto = createCodexProtocol(
+      codexToolConfigFromSpec(specs.value["codex"]),
+    );
+    const openCodeProto = createOpenCodeProtocol(
+      openCodeToolConfigFromSpec(specs.value["opencode"]),
+    );
+    assert.equal(
+      codexProto.decodePreTool({
+        tool_name: "Bash",
+        tool_input: { command: "ls" },
+      }).ok,
+      true,
+    );
+    assert.equal(
+      openCodeProto.decodePreTool({
+        tool: "shell",
+        input: { command: "ls" },
+      }).ok,
+      true,
+    );
+
+    const built = buildPluginBundles(loaded.value, DEFAULT_ADAPTERS, {
+      nodeBin: "node",
+    });
+    if (!built.ok) {
+      throw new Error(built.error.message);
+    }
+    assert.equal(built.value.length, 4);
+
+    for (const bundle of built.value) {
+      const spec: HarnessHookPluginSpec = specs.value[bundle.target];
+      const paths = bundle.files.map((f) => f.relativePath);
+      assert.ok(
+        spec.packaging.manifest !== null &&
+          paths.includes(spec.packaging.manifest),
+        `Target '${bundle.target}' missing manifest '${spec.packaging.manifest}'`,
+      );
+      if (bundle.target === "opencode") {
+        assert.ok(paths.includes("index.mjs"));
+        assert.ok(paths.includes("opencode-config.json"));
+      } else {
+        assert.ok(
+          spec.packaging.hookFilePath !== null &&
+            paths.includes(spec.packaging.hookFilePath),
+          `Target '${bundle.target}' missing hook file '${spec.packaging.hookFilePath}'`,
+        );
+      }
+    }
+
+    assert.equal(codexAdapter.target, "codex");
+    assert.equal(openCodeAdapter.target, "opencode");
   });
 });

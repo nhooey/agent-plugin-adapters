@@ -53,6 +53,28 @@ export const CLAUDE_CLAIMS = {
   transcriptJsonl: claimId("claude-code/transcripts/session-and-subagent-jsonl"),
 } as const;
 
+export const CODEX_CLAIMS = {
+  pluginSkillsDeclarative: claimId("codex/plugins/agent-plugins-skills"),
+  preToolUseDecisions: claimId("codex/hooks/pre-tool-use-decisions"),
+  preToolUseNoAskGap: claimId("codex/hooks/no-ask-decision-gap"),
+  userPromptSubmitContext: claimId("codex/hooks/user-prompt-submit-context"),
+  companionStatusline: claimId("codex/statusline/companion-command"),
+  pluginDataDir: claimId("codex/plugins/plugin-data-dir"),
+  transcriptObservability: claimId("codex/transcripts/session-observability"),
+} as const;
+
+export const OPENCODE_CLAIMS = {
+  pluginSkillsPartial: claimId("opencode/plugins/skills-partial"),
+  executeBeforeHook: claimId("opencode/hooks/execute-before-v2"),
+  sessionPromptHook: claimId("opencode/hooks/session-prompt-v2"),
+  tuiInProcessSurface: claimId("opencode/plugins/tui-inprocess-surface"),
+  statuslinePartial: claimId("opencode/statusline/ui-partial"),
+  stateNonDurable: claimId("opencode/plugins/no-hook-data-env"),
+  transcriptObservability: claimId(
+    "opencode/transcripts/session-observability",
+  ),
+} as const;
+
 const TARGET_CAPABILITY_CLAIMS: Readonly<
   Record<TargetId, Readonly<Record<CapabilityFlag, ReadonlyArray<ClaimId>>>>
 > = {
@@ -93,6 +115,32 @@ const TARGET_CAPABILITY_CLAIMS: Readonly<
     "transcript.tokens": [ANTIGRAVITY_CLAIMS.transcriptSubagentAndTokens],
     // claim: antigravity-cli/transcripts/subagent-uri-and-token-steps
     "transcript.subagents": [ANTIGRAVITY_CLAIMS.transcriptSubagentAndTokens],
+  },
+  codex: {
+    "skill.declarative": [CODEX_CLAIMS.pluginSkillsDeclarative],
+    "tool.before.deny": [CODEX_CLAIMS.preToolUseDecisions],
+    "tool.before.ask": [CODEX_CLAIMS.preToolUseNoAskGap],
+    "tool.before.rewrite": [CODEX_CLAIMS.preToolUseDecisions],
+    "prompt.addContext": [CODEX_CLAIMS.userPromptSubmitContext],
+    "ui.status.inprocess": [CODEX_CLAIMS.companionStatusline],
+    "ui.status.companion": [CODEX_CLAIMS.companionStatusline],
+    "ui.receipt.inline": [CODEX_CLAIMS.companionStatusline],
+    "state.durable": [CODEX_CLAIMS.pluginDataDir],
+    "transcript.tokens": [CODEX_CLAIMS.transcriptObservability],
+    "transcript.subagents": [CODEX_CLAIMS.transcriptObservability],
+  },
+  opencode: {
+    "skill.declarative": [OPENCODE_CLAIMS.pluginSkillsPartial],
+    "tool.before.deny": [OPENCODE_CLAIMS.executeBeforeHook],
+    "tool.before.ask": [OPENCODE_CLAIMS.executeBeforeHook],
+    "tool.before.rewrite": [OPENCODE_CLAIMS.executeBeforeHook],
+    "prompt.addContext": [OPENCODE_CLAIMS.sessionPromptHook],
+    "ui.status.inprocess": [OPENCODE_CLAIMS.tuiInProcessSurface],
+    "ui.status.companion": [OPENCODE_CLAIMS.statuslinePartial],
+    "ui.receipt.inline": [OPENCODE_CLAIMS.tuiInProcessSurface],
+    "state.durable": [OPENCODE_CLAIMS.stateNonDurable],
+    "transcript.tokens": [OPENCODE_CLAIMS.transcriptObservability],
+    "transcript.subagents": [OPENCODE_CLAIMS.transcriptObservability],
   },
 };
 

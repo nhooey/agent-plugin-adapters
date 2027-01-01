@@ -1,0 +1,19 @@
+name: four-harness-guard
+version: "0.1.0"
+description: Cross-harness shell guard fixture spanning all four canonical targets.
+features:
+  - kind: guard
+    id: shell-guard
+    operation: shell
+    action:
+      kind: exec
+      executable:
+        command: ./scripts/guard.sh
+        timeoutSeconds: 10
+        assets:
+          - relativePath: scripts/guard.sh
+            sourcePath: guard.sh
+            executable: true
+    capability:
+      requires:
+        - tool.before.deny

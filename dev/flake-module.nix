@@ -70,7 +70,7 @@
             category = "test";
             name = "tests";
             help = "run SDK, adapter, and example plugin test suites";
-            command = ''node --test "$PRJ_ROOT/tests/unit/sdk.test.ts" "$PRJ_ROOT/tests/unit/registry.test.ts" "$PRJ_ROOT/tests/unit/adapters/claude-code.test.ts" "$PRJ_ROOT/tests/unit/adapters/antigravity-cli.test.ts" "$PRJ_ROOT/tests/unit/examples/agentree-statusline.test.ts" "$@"'';
+            command = ''node --test "$PRJ_ROOT/tests/unit/sdk.test.ts" "$PRJ_ROOT/tests/unit/registry.test.ts" "$PRJ_ROOT/tests/unit/adapters/claude-code.test.ts" "$PRJ_ROOT/tests/unit/adapters/antigravity-cli.test.ts" "$PRJ_ROOT/tests/unit/adapters/codex.test.ts" "$PRJ_ROOT/tests/unit/adapters/opencode.test.ts" "$PRJ_ROOT/tests/unit/examples/agentree-statusline.test.ts" "$@"'';
           }
           {
             category = "test";
@@ -114,6 +114,29 @@
               jq -e '.ok == true and (.errors | length == 0) and (.warnings | length == 0)' <<<"$out_json" >/dev/null
               touch "$out"
             '';
+
+        mk-plugin-bundles =
+          let
+            fourHarnessBundles = self.lib.mkPluginBundles {
+              inherit pkgs;
+              name = "four-harness-guard-bundles";
+              src = "${workspaceSrc}/tests/unit/fixtures/four-harness-guard";
+            };
+          in
+          pkgs.runCommand "mk-plugin-bundles-check" { } ''
+            set -euo pipefail
+            test -f ${fourHarnessBundles.all}/claude-code/.claude-plugin/plugin.json
+            test -f ${fourHarnessBundles.all}/claude-code/hooks/hooks.json
+            test -f ${fourHarnessBundles.all}/antigravity-cli/plugin.json
+            test -f ${fourHarnessBundles.all}/antigravity-cli/hooks.json
+            test -f ${fourHarnessBundles.all}/codex/plugin.json
+            test -f ${fourHarnessBundles.all}/codex/hooks/hooks.json
+            test -f ${fourHarnessBundles.all}/opencode/package.json
+            test -f ${fourHarnessBundles.all}/opencode/index.mjs
+            test -f ${fourHarnessBundles.byTarget.codex}/plugin.json
+            test -f ${fourHarnessBundles.byTarget.opencode}/package.json
+            touch "$out"
+          '';
       };
 
       treefmt = {
