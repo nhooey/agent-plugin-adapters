@@ -24,8 +24,6 @@
   "include": [
     "src/**/*.ts",
     "adapters/*/src/**/*.ts",
-    "adapters/*/src/**/*.mts",
-    "examples/**/*.ts",
     "tests/unit/**/*.ts"
   ]
 }

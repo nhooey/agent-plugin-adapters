@@ -41,6 +41,16 @@ export type HarnessLifecycleEventSpec = {
   readonly decisionEncodings: Readonly<Record<string, string>>;
 };
 
+export type HarnessToolEntry = {
+  readonly nativeName: string;
+  readonly argumentPaths: Readonly<Record<string, string>>;
+};
+
+export type HarnessToolMappingSpec = {
+  readonly verificationStatus: string;
+  readonly mappings: ReadonlyArray<HarnessToolEntry>;
+};
+
 export type HarnessPluginPackaging = {
   readonly manifest: string | null;
   readonly manifestFormat: string | null;
@@ -54,6 +64,7 @@ export type HarnessHookPluginSpec = {
   readonly harness: RegistryAdapterTarget;
   readonly executionModel: HarnessExecutionModel;
   readonly events: Readonly<Record<string, HarnessLifecycleEventSpec>>;
+  readonly tools: Readonly<Record<string, HarnessToolMappingSpec>>;
   readonly packaging: HarnessPluginPackaging;
   readonly surfaces: Readonly<Record<string, string>>;
   readonly ui: Readonly<Record<string, string>>;
@@ -134,6 +145,48 @@ const extractLifecycleEvents = (
                   asStringOrNull(entry["verification_status"]) ?? "unverified",
                 capabilities: asStringArray(entry["capabilities"]),
                 decisionEncodings: asStringRecord(entry["decision_encodings"]),
+              },
+            ] as const,
+          ];
+        }),
+      )
+    : {};
+
+const extractToolMappings = (
+  value: unknown,
+): Readonly<Record<string, HarnessToolMappingSpec>> =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).flatMap(([key, entry]) => {
+          if (!isRecord(entry)) {
+            return [];
+          }
+          const rawMappings = Array.isArray(entry["mappings"])
+            ? entry["mappings"]
+            : [];
+          const mappings: ReadonlyArray<HarnessToolEntry> = rawMappings.flatMap(
+            (item) => {
+              if (!isRecord(item)) {
+                return [];
+              }
+              const nativeName = asStringOrNull(item["native_name"]);
+              return nativeName !== null
+                ? [
+                    {
+                      nativeName,
+                      argumentPaths: asStringRecord(item["argument_paths"]),
+                    },
+                  ]
+                : [];
+            },
+          );
+          return [
+            [
+              key,
+              {
+                verificationStatus:
+                  asStringOrNull(entry["verification_status"]) ?? "unverified",
+                mappings,
               },
             ] as const,
           ];
@@ -232,6 +285,7 @@ export const extractHarnessHookPluginSpec = (
   const lifecycle = entry["lifecycle"];
   const plugins = entry["plugins"];
   const observability = entry["observability"];
+  const toolsSection = entry["tools"];
   if (!isRecord(lifecycle) || !isRecord(plugins)) {
     return err(
       `Harness '${target}' missing 'lifecycle' or 'plugins' section in registry`,
@@ -293,6 +347,9 @@ export const extractHarnessHookPluginSpec = (
       },
     },
     events: extractLifecycleEvents(lifecycle["events"]),
+    tools: isRecord(toolsSection)
+      ? extractToolMappings(toolsSection["tools"])
+      : {},
     packaging: {
       manifest: asStringOrNull(manifestEntry["value"]),
       manifestFormat: asStringOrNull(manifestEntry["format"]),
@@ -322,7 +379,10 @@ export const extractAllHarnessHookPluginSpecs = (
   string
 > => {
   const entries = targets.reduce<
-    Result<ReadonlyArray<readonly [RegistryAdapterTarget, HarnessHookPluginSpec]>, string>
+    Result<
+      ReadonlyArray<readonly [RegistryAdapterTarget, HarnessHookPluginSpec]>,
+      string
+    >
   >((acc, target) => {
     if (!acc.ok) {
       return acc;

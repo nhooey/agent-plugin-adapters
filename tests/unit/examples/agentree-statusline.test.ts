@@ -4,23 +4,28 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { buildPluginBundles } from "../../../src/index.ts";
 import {
   DEFAULT_ADAPTERS,
   materializeTargetBundle,
 } from "../../../src/cli.ts";
-import { plugin } from "../../../examples/agentree-statusline/plugin.ts";
+import { buildPluginBundles, loadPluginYaml } from "../../../src/index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
 
-describe("examples/agentree-statusline dual-target build", () => {
-  it("builds deterministic bundles for claude-code and antigravity-cli and executes emitted hook-entry.mts", () => {
-    const built = buildPluginBundles(plugin, DEFAULT_ADAPTERS, {
+describe("examples/agentree-statusline dual-target build from plugin.yaml", () => {
+  it("builds deterministic bundles for claude-code and antigravity-cli and executes bundled hook-entry.mjs standalone", () => {
+    const loaded = loadPluginYaml(
+      path.join(REPO_ROOT, "examples", "agentree-statusline", "plugin.yaml"),
+    );
+    if (!loaded.ok) {
+      throw new Error(loaded.error);
+    }
+
+    const built = buildPluginBundles(loaded.value, DEFAULT_ADAPTERS, {
       nodeBin: process.execPath,
     });
-    assert.equal(built.ok, true);
     if (!built.ok) {
-      return;
+      throw new Error(built.error.message);
     }
     assert.equal(built.value.length, 2);
 
@@ -68,6 +73,16 @@ describe("examples/agentree-statusline dual-target build", () => {
       assert.ok(
         fs.existsSync(path.join(agyDir, "bin", "agentree-statusline")),
       );
+      assert.ok(
+        fs.existsSync(path.join(agyDir, "scripts", "hook-entry.mjs")),
+      );
+
+      // Run standalone without AGENT_HARNESS_SPECS_REGISTRY to prove zero build-time leakage.
+      const standaloneEnv: Record<string, string | undefined> = {
+        ...process.env,
+        PLUGIN_ROOT: agyDir,
+      };
+      delete standaloneEnv["AGENT_HARNESS_SPECS_REGISTRY"];
 
       const preInvocationFixture = fs.readFileSync(
         path.join(
@@ -84,10 +99,10 @@ describe("examples/agentree-statusline dual-target build", () => {
       );
       const preInvocationStdout = execFileSync(
         process.execPath,
-        [path.join(agyDir, "scripts", "hook-entry.mts")],
+        [path.join(agyDir, "scripts", "hook-entry.mjs")],
         {
           cwd: agyDir,
-          env: { ...process.env, PLUGIN_ROOT: agyDir },
+          env: standaloneEnv,
           input: preInvocationFixture,
           encoding: "utf8",
         },
@@ -118,10 +133,10 @@ describe("examples/agentree-statusline dual-target build", () => {
       );
       const preToolStdout = execFileSync(
         process.execPath,
-        [path.join(agyDir, "scripts", "hook-entry.mts")],
+        [path.join(agyDir, "scripts", "hook-entry.mjs")],
         {
           cwd: agyDir,
-          env: { ...process.env, PLUGIN_ROOT: agyDir },
+          env: standaloneEnv,
           input: preToolFixture,
           encoding: "utf8",
         },

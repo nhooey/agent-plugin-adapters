@@ -1,5 +1,5 @@
 ---
-state: proposed
+state: implemented
 needs:
   - generalize-sdk-surfaces-guards-and-hook-protocol-seam
 touches:

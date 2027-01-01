@@ -100,15 +100,6 @@ export const pluginName = (raw: string): PluginName => {
 export const isTargetId = (raw: string): raw is TargetId =>
   (TARGET_IDS as ReadonlyArray<string>).includes(raw);
 
-export interface HostStore {
-  readonly read: (key: string) => unknown;
-  readonly write: (key: string, value: unknown) => void;
-}
-
-export type HostContext = {
-  readonly store: HostStore;
-};
-
 export type SubagentInput = {
   readonly prompt: string;
   readonly description?: string;
@@ -133,10 +124,12 @@ export type OperationInputMap = {
   readonly mcp: Readonly<Record<string, unknown>>;
 };
 
-export type GuardAnswer<Op extends CanonicalOperation> =
+export type GuardAnswer<Op extends CanonicalOperation = CanonicalOperation> =
   | { readonly decision: "allow" }
   | { readonly decision: "deny"; readonly reason: string }
   | { readonly decision: "ask"; readonly reason: string }
+  | { readonly decision: "force_ask"; readonly reason: string }
+  | { readonly decision: "remind"; readonly message: string }
   | {
       readonly decision: "rewrite";
       readonly patch: Partial<OperationInputMap[Op]>;
@@ -169,6 +162,14 @@ export type CapabilityRequirement = {
 export type BundledAsset = {
   readonly relativePath: string;
   readonly sourcePath: string;
+  readonly executable?: boolean;
+};
+
+export type ExecutableCommand = {
+  readonly command: string;
+  readonly args?: ReadonlyArray<string>;
+  readonly timeoutSeconds?: number;
+  readonly assets?: ReadonlyArray<BundledAsset>;
 };
 
 export type SkillDecl = {
@@ -179,51 +180,77 @@ export type SkillDecl = {
   readonly capability: CapabilityRequirement;
 };
 
+export type PromptHookAction =
+  | {
+      readonly kind: "injectContext";
+      readonly contextAsset: {
+        readonly bundlePath: string;
+        readonly sourcePath: string;
+      };
+    }
+  | {
+      readonly kind: "exec";
+      readonly executable: ExecutableCommand;
+    };
+
 export type PromptHookDecl = {
   readonly kind: "onPrompt";
   readonly id: string;
   readonly oncePerConversation: boolean;
-  readonly contextAsset: {
-    readonly bundlePath: string;
-    readonly sourcePath: string;
-  };
-  readonly handler: (
-    event: PromptEvent,
-    contextText: string,
-    host: HostContext,
-  ) => PromptAnswer;
+  readonly action: PromptHookAction;
   readonly capability: CapabilityRequirement;
 };
 
-export type SubagentGuardDecl = {
+export type GuardAction =
+  | {
+      readonly kind: "appendPrompt";
+      readonly appendAsset: {
+        readonly bundlePath: string;
+        readonly sourcePath: string;
+      };
+    }
+  | {
+      readonly kind: "exec";
+      readonly executable: ExecutableCommand;
+    };
+
+export type GuardDecl = {
   readonly kind: "guard";
   readonly id: string;
-  readonly operation: "subagent";
-  readonly appendAsset: {
-    readonly bundlePath: string;
-    readonly sourcePath: string;
-  };
-  readonly handler: (
-    input: SubagentInput,
-    appendText: string,
-    host: HostContext,
-  ) => GuardAnswer<"subagent">;
+  readonly operation: CanonicalOperation;
+  readonly action: GuardAction;
   readonly capability: CapabilityRequirement;
+};
+
+export type CompanionCommandRuntime =
+  | {
+      readonly kind: "node";
+      readonly toolPath: string;
+      readonly runtimeSubdirs: ReadonlyArray<string>;
+    }
+  | {
+      readonly kind: "exec";
+      readonly command: string;
+      readonly args?: ReadonlyArray<string>;
+      readonly assets?: ReadonlyArray<BundledAsset>;
+    };
+
+export type CompanionCommandSpec = {
+  readonly binName: string;
+  readonly runtime: CompanionCommandRuntime;
+};
+
+export type InProcessUiSurface = {
+  readonly entryModule: string;
+  readonly typesEntry?: string;
+  readonly runtimeSubdirs: ReadonlyArray<string>;
 };
 
 export type StatusSurfaceDecl = {
   readonly kind: "surface.status";
   readonly id: string;
-  readonly claudeMod?: {
-    readonly entryModule: string;
-    readonly typesEntry?: string;
-    readonly runtimeSubdirs: ReadonlyArray<string>;
-  };
-  readonly companionCommand?: {
-    readonly binName: string;
-    readonly runtimeToolPath: string;
-    readonly runtimeSubdirs: ReadonlyArray<string>;
-  };
+  readonly inProcessUi?: InProcessUiSurface;
+  readonly companionCommand?: CompanionCommandSpec;
   readonly fallbackSkill?: {
     readonly fallbackId: string;
     readonly skillName: string;
@@ -241,7 +268,7 @@ export type ReceiptSurfaceDecl = {
 export type FeatureDecl =
   | SkillDecl
   | PromptHookDecl
-  | SubagentGuardDecl
+  | GuardDecl
   | StatusSurfaceDecl
   | ReceiptSurfaceDecl;
 
@@ -304,11 +331,18 @@ export type EmittedFile =
       readonly relativePath: string;
       readonly kind: "copyDir";
       readonly sourceDir: string;
+    }
+  | {
+      readonly relativePath: string;
+      readonly kind: "bundleEsbuild";
+      readonly entryPoint: string;
+      readonly executable?: boolean;
     };
 
 export type EmitOptions = {
   readonly nodeBin: string;
   readonly runtimeDir?: string;
+  readonly esbuildBin?: string;
 };
 
 export type BuildError = {

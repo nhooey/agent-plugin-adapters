@@ -7,21 +7,24 @@ import {
   err,
   extractHarnessHookPluginSpec,
   type FeatureDecl,
+  formatShellCommand,
+  type GuardDecl,
+  type HarnessHookPluginSpec,
   type HarnessRegistry,
   loadDefaultHarnessRegistryOrThrow,
   ok,
   type PluginSpec,
   type PromptHookDecl,
   type ResolvedFeature,
+  resolveToolMatcherNames,
   type Result,
   type StatusSurfaceDecl,
-  type SubagentGuardDecl,
   type TargetAdapter,
   type TargetResolution,
 } from "../../../src/index.ts";
-import { type HookManifest } from "./protocol.mts";
+import { type HookManifest } from "./protocol.ts";
 
-export * from "./protocol.mts";
+export * from "./protocol.ts";
 
 const ADAPTER_SRC_DIR = import.meta.dirname;
 const ADAPTER_RUNTIME_DIR = path.resolve(ADAPTER_SRC_DIR, "..", "runtime");
@@ -48,7 +51,7 @@ const renderAntigravityManifest = (plugin: PluginSpec): string => {
   return `${JSON.stringify(manifest, null, 2)}\n`;
 };
 
-const renderStatuslineWrapper = (
+const renderNodeStatuslineWrapper = (
   nodeBin: string,
   toolRelPath: string,
 ): string => {
@@ -61,44 +64,110 @@ const renderStatuslineWrapper = (
     .replaceAll("@TOOL_REL_PATH@", toolRelPath);
 };
 
+const renderExecStatuslineWrapper = (
+  command: string,
+  args: ReadonlyArray<string> | undefined,
+): string => {
+  const template = fs.readFileSync(
+    path.join(ADAPTER_RUNTIME_DIR, "exec-wrapper.sh"),
+    "utf8",
+  );
+  return template.replaceAll(
+    "@EXEC_COMMAND@",
+    formatShellCommand(command, args),
+  );
+};
+
 const renderAntigravityHooksJson = (
   pluginName: string,
+  spec: HarnessHookPluginSpec,
   nodeBin: string,
   preInvocationEventName: string,
   preToolUseEventName: string,
-  hasPromptHooks: boolean,
-  hasSubagentGuards: boolean,
+  declarativePromptHooks: ReadonlyArray<PromptHookDecl>,
+  execPromptHooks: ReadonlyArray<PromptHookDecl>,
+  declarativeSubagentGuards: ReadonlyArray<GuardDecl>,
+  execGuards: ReadonlyArray<GuardDecl>,
 ): string => {
-  const command = `${nodeBin} ./scripts/hook-entry.mts`;
-  const hookSet: Readonly<Record<string, unknown>> = {
-    // claim: antigravity-cli/hooks/pre-invocation-system-message-and-user-markdown
-    ...(hasPromptHooks
-      ? {
-          [preInvocationEventName]: [
+  const bundledCommand = `${nodeBin} ./scripts/hook-entry.mjs`;
+
+  const preInvocationHandlers: ReadonlyArray<Readonly<Record<string, unknown>>> =
+    [
+      // claim: antigravity-cli/hooks/pre-invocation-system-message-and-user-markdown
+      ...(declarativePromptHooks.length > 0
+        ? [
             {
               type: "command",
-              command,
+              command: bundledCommand,
               timeout: 10,
             },
-          ],
-        }
-      : {}),
+          ]
+        : []),
+      ...execPromptHooks.flatMap((hook) =>
+        hook.action.kind === "exec"
+          ? [
+              {
+                type: "command",
+                command: formatShellCommand(
+                  hook.action.executable.command,
+                  hook.action.executable.args,
+                ),
+                timeout: hook.action.executable.timeoutSeconds ?? 10,
+              },
+            ]
+          : [],
+      ),
+    ];
+
+  const subagentMatchers = resolveToolMatcherNames(spec, "subagent");
+  const declarativeSubagentMatcher = subagentMatchers[0] ?? "invoke_subagent";
+
+  const preToolUseGroups: ReadonlyArray<Readonly<Record<string, unknown>>> = [
     // claim: antigravity-cli/hooks/pre-tool-use-invoke-subagent-overwrite
-    ...(hasSubagentGuards
-      ? {
-          [preToolUseEventName]: [
+    ...(declarativeSubagentGuards.length > 0
+      ? [
+          {
+            matcher: declarativeSubagentMatcher,
+            hooks: [
+              {
+                type: "command",
+                command: bundledCommand,
+                timeout: 10,
+              },
+            ],
+          },
+        ]
+      : []),
+    ...execGuards.flatMap((guard) => {
+      if (guard.action.kind !== "exec") {
+        return [];
+      }
+      const matchers = resolveToolMatcherNames(spec, guard.operation);
+      const matcher = matchers.length > 0 ? matchers.join("|") : "*";
+      return [
+        {
+          matcher,
+          hooks: [
             {
-              matcher: "invoke_subagent",
-              hooks: [
-                {
-                  type: "command",
-                  command,
-                  timeout: 10,
-                },
-              ],
+              type: "command",
+              command: formatShellCommand(
+                guard.action.executable.command,
+                guard.action.executable.args,
+              ),
+              timeout: guard.action.executable.timeoutSeconds ?? 10,
             },
           ],
-        }
+        },
+      ];
+    }),
+  ];
+
+  const hookSet: Readonly<Record<string, unknown>> = {
+    ...(preInvocationHandlers.length > 0
+      ? { [preInvocationEventName]: preInvocationHandlers }
+      : {}),
+    ...(preToolUseGroups.length > 0
+      ? { [preToolUseEventName]: preToolUseGroups }
       : {}),
   };
   return `${JSON.stringify({ [pluginName]: hookSet }, null, 2)}\n`;
@@ -118,15 +187,7 @@ const emitStatusSurface = (
     resolved.fallbackId === "companion" &&
     feature.companionCommand !== undefined
   ) {
-    const { binName, runtimeToolPath, runtimeSubdirs } =
-      feature.companionCommand;
-    const toolRelPath = path.posix.join("runtime", runtimeToolPath);
-    const wrapperFile: EmittedFile = {
-      relativePath: path.posix.join("bin", binName),
-      kind: "text",
-      content: renderStatuslineWrapper(options.nodeBin, toolRelPath),
-      executable: true,
-    };
+    const { binName, runtime } = feature.companionCommand;
     const fallbackSkillFiles: ReadonlyArray<EmittedFile> =
       feature.fallbackSkill !== undefined
         ? feature.fallbackSkill.files.map((asset) => ({
@@ -137,24 +198,55 @@ const emitStatusSurface = (
             ),
             kind: "copy" as const,
             sourcePath: asset.sourcePath,
+            ...(asset.executable !== undefined
+              ? { executable: asset.executable }
+              : {}),
           }))
         : [];
-    const runtimeFiles: ReadonlyArray<EmittedFile> =
-      options.runtimeDir !== undefined
-        ? [
-            {
-              relativePath: "runtime/package.json",
-              kind: "text" as const,
-              content: `${JSON.stringify({ private: true, type: "module" }, null, 2)}\n`,
-            },
-            ...runtimeSubdirs.map((subdir) => ({
-              relativePath: path.posix.join("runtime", subdir),
-              kind: "copyDir" as const,
-              sourceDir: path.join(options.runtimeDir ?? "", subdir),
-            })),
-          ]
-        : [];
-    return ok([wrapperFile, ...fallbackSkillFiles, ...runtimeFiles]);
+
+    if (runtime.kind === "node") {
+      const toolRelPath = path.posix.join("runtime", runtime.toolPath);
+      const wrapperFile: EmittedFile = {
+        relativePath: path.posix.join("bin", binName),
+        kind: "text",
+        content: renderNodeStatuslineWrapper(options.nodeBin, toolRelPath),
+        executable: true,
+      };
+      const runtimeFiles: ReadonlyArray<EmittedFile> =
+        options.runtimeDir !== undefined
+          ? [
+              {
+                relativePath: "runtime/package.json",
+                kind: "text" as const,
+                content: `${JSON.stringify({ private: true, type: "module" }, null, 2)}\n`,
+              },
+              ...runtime.runtimeSubdirs.map((subdir) => ({
+                relativePath: path.posix.join("runtime", subdir),
+                kind: "copyDir" as const,
+                sourceDir: path.join(options.runtimeDir ?? "", subdir),
+              })),
+            ]
+          : [];
+      return ok([wrapperFile, ...fallbackSkillFiles, ...runtimeFiles]);
+    }
+
+    const wrapperFile: EmittedFile = {
+      relativePath: path.posix.join("bin", binName),
+      kind: "text",
+      content: renderExecStatuslineWrapper(runtime.command, runtime.args),
+      executable: true,
+    };
+    const execAssets: ReadonlyArray<EmittedFile> = (runtime.assets ?? []).map(
+      (asset) => ({
+        relativePath: asset.relativePath,
+        kind: "copy" as const,
+        sourcePath: asset.sourcePath,
+        ...(asset.executable !== undefined
+          ? { executable: asset.executable }
+          : {}),
+      }),
+    );
+    return ok([wrapperFile, ...fallbackSkillFiles, ...execAssets]);
   }
 
   if (
@@ -171,6 +263,9 @@ const emitStatusSurface = (
         ),
         kind: "copy" as const,
         sourcePath: asset.sourcePath,
+        ...(asset.executable !== undefined
+          ? { executable: asset.executable }
+          : {}),
       })),
     );
   }
@@ -236,77 +331,144 @@ export const createAntigravityCliAdapter = (
         feature.kind === "onPrompt" &&
         findResolved(resolution, feature.id)?.mode !== "off",
     );
+    const declarativePromptHooks = activePromptHooks.filter(
+      (hook) => hook.action.kind === "injectContext",
+    );
+    const execPromptHooks = activePromptHooks.filter(
+      (hook) => hook.action.kind === "exec",
+    );
 
-    const activeSubagentGuards = plugin.features.filter(
-      (feature): feature is SubagentGuardDecl =>
+    const activeGuards = plugin.features.filter(
+      (feature): feature is GuardDecl =>
         feature.kind === "guard" &&
         findResolved(resolution, feature.id)?.mode !== "off",
     );
+    const declarativeSubagentGuards = activeGuards.filter(
+      (guard) =>
+        guard.operation === "subagent" && guard.action.kind === "appendPrompt",
+    );
+    const execGuards = activeGuards.filter(
+      (guard) => guard.action.kind === "exec",
+    );
 
-    const hookRuntimeFiles: ReadonlyArray<EmittedFile> =
-      activePromptHooks.length > 0 || activeSubagentGuards.length > 0
-        ? (() => {
-            const hookManifest: HookManifest = {
-              pluginName: plugin.metadata.name,
-              promptHooks: activePromptHooks.map((hook) => ({
-                id: hook.id,
-                oncePerConversation: hook.oncePerConversation,
-                bundlePath: hook.contextAsset.bundlePath,
-              })),
-              subagentGuards: activeSubagentGuards.map((guard) => ({
-                id: guard.id,
-                bundlePath: guard.appendAsset.bundlePath,
-              })),
-            };
-            const hooksJson: EmittedFile = {
-              relativePath: hookFilePath,
-              kind: "text",
-              content: renderAntigravityHooksJson(
-                plugin.metadata.name,
-                options.nodeBin,
-                preInvocationEventName,
-                preToolUseEventName,
-                activePromptHooks.length > 0,
-                activeSubagentGuards.length > 0,
-              ),
-            };
-            const protocolCopy: EmittedFile = {
-              relativePath: "scripts/protocol.mts",
-              kind: "copy",
-              sourcePath: path.join(ADAPTER_SRC_DIR, "protocol.mts"),
-            };
-            const hookEntryCopy: EmittedFile = {
-              relativePath: "scripts/hook-entry.mts",
-              kind: "copy",
-              sourcePath: path.join(ADAPTER_SRC_DIR, "hook-entry.mts"),
-            };
-            const hookManifestFile: EmittedFile = {
-              relativePath: "scripts/hook-manifest.json",
-              kind: "text",
-              content: `${JSON.stringify(hookManifest, null, 2)}\n`,
-            };
-            const promptAssets: ReadonlyArray<EmittedFile> =
-              activePromptHooks.map((hook) => ({
-                relativePath: hook.contextAsset.bundlePath,
-                kind: "copy" as const,
-                sourcePath: hook.contextAsset.sourcePath,
-              }));
-            const guardAssets: ReadonlyArray<EmittedFile> =
-              activeSubagentGuards.map((guard) => ({
-                relativePath: guard.appendAsset.bundlePath,
-                kind: "copy" as const,
-                sourcePath: guard.appendAsset.sourcePath,
-              }));
-            return [
-              hooksJson,
-              protocolCopy,
-              hookEntryCopy,
-              hookManifestFile,
-              ...promptAssets,
-              ...guardAssets,
-            ];
-          })()
-        : [];
+    const hasDeclarativeRuntime =
+      declarativePromptHooks.length > 0 ||
+      declarativeSubagentGuards.length > 0;
+    const hasAnyHooks =
+      hasDeclarativeRuntime ||
+      execPromptHooks.length > 0 ||
+      execGuards.length > 0;
+
+    const hookRuntimeFiles: ReadonlyArray<EmittedFile> = hasAnyHooks
+      ? (() => {
+          const hooksJson: EmittedFile = {
+            relativePath: hookFilePath,
+            kind: "text",
+            content: renderAntigravityHooksJson(
+              plugin.metadata.name,
+              specResult.value,
+              options.nodeBin,
+              preInvocationEventName,
+              preToolUseEventName,
+              declarativePromptHooks,
+              execPromptHooks,
+              declarativeSubagentGuards,
+              execGuards,
+            ),
+          };
+          const bundledRuntimeFiles: ReadonlyArray<EmittedFile> =
+            hasDeclarativeRuntime
+              ? (() => {
+                  const hookManifest: HookManifest = {
+                    pluginName: plugin.metadata.name,
+                    promptHooks: declarativePromptHooks.flatMap((hook) =>
+                      hook.action.kind === "injectContext"
+                        ? [
+                            {
+                              id: hook.id,
+                              oncePerConversation: hook.oncePerConversation,
+                              bundlePath: hook.action.contextAsset.bundlePath,
+                            },
+                          ]
+                        : [],
+                    ),
+                    subagentGuards: declarativeSubagentGuards.flatMap((guard) =>
+                      guard.action.kind === "appendPrompt"
+                        ? [
+                            {
+                              id: guard.id,
+                              bundlePath: guard.action.appendAsset.bundlePath,
+                            },
+                          ]
+                        : [],
+                    ),
+                  };
+                  const hookBundle: EmittedFile = {
+                    relativePath: "scripts/hook-entry.mjs",
+                    kind: "bundleEsbuild",
+                    entryPoint: path.join(ADAPTER_SRC_DIR, "hook-entry.ts"),
+                  };
+                  const hookManifestFile: EmittedFile = {
+                    relativePath: "scripts/hook-manifest.json",
+                    kind: "text",
+                    content: `${JSON.stringify(hookManifest, null, 2)}\n`,
+                  };
+                  const promptAssets: ReadonlyArray<EmittedFile> =
+                    declarativePromptHooks.flatMap((hook) =>
+                      hook.action.kind === "injectContext"
+                        ? [
+                            {
+                              relativePath: hook.action.contextAsset.bundlePath,
+                              kind: "copy" as const,
+                              sourcePath: hook.action.contextAsset.sourcePath,
+                            },
+                          ]
+                        : [],
+                    );
+                  const guardAssets: ReadonlyArray<EmittedFile> =
+                    declarativeSubagentGuards.flatMap((guard) =>
+                      guard.action.kind === "appendPrompt"
+                        ? [
+                            {
+                              relativePath: guard.action.appendAsset.bundlePath,
+                              kind: "copy" as const,
+                              sourcePath: guard.action.appendAsset.sourcePath,
+                            },
+                          ]
+                        : [],
+                    );
+                  return [
+                    hookBundle,
+                    hookManifestFile,
+                    ...promptAssets,
+                    ...guardAssets,
+                  ];
+                })()
+              : [];
+
+          const execAssets: ReadonlyArray<EmittedFile> = [
+            ...execPromptHooks.flatMap((hook) =>
+              hook.action.kind === "exec"
+                ? (hook.action.executable.assets ?? [])
+                : [],
+            ),
+            ...execGuards.flatMap((guard) =>
+              guard.action.kind === "exec"
+                ? (guard.action.executable.assets ?? [])
+                : [],
+            ),
+          ].map((asset) => ({
+            relativePath: asset.relativePath,
+            kind: "copy" as const,
+            sourcePath: asset.sourcePath,
+            ...(asset.executable !== undefined
+              ? { executable: asset.executable }
+              : {}),
+          }));
+
+          return [hooksJson, ...bundledRuntimeFiles, ...execAssets];
+        })()
+      : [];
 
     const featureResults = plugin.features.reduce<
       Result<ReadonlyArray<EmittedFile>, BuildError>
@@ -330,6 +492,9 @@ export const createAntigravityCliAdapter = (
               ),
               kind: "copy" as const,
               sourcePath: asset.sourcePath,
+              ...(asset.executable !== undefined
+                ? { executable: asset.executable }
+                : {}),
             })),
           ]);
         case "onPrompt":
