@@ -1,7 +1,6 @@
 ---
 state: proposed
 needs:
-  - 01 Declarative plugin specs and seam cleanup/goal
   - agent-harness-specs-citena-cutover-gate
 touches:
   - flake.lock

@@ -1,7 +1,5 @@
 ---
 state: proposed
-needs:
-  - 01 Declarative plugin specs and seam cleanup/goal
 touches:
   - dev/flake.nix
   - dev/flake.lock
