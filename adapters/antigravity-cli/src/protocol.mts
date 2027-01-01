@@ -229,7 +229,7 @@ export const encodeAntigravityPrompt = (
         injectSteps: [
           {
             systemMessage: {
-              message: answer.text,
+              systemMessage: answer.text,
             },
           },
         ],

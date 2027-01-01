@@ -55,12 +55,14 @@
         let
           workspace = import ./nix/workspace.nix { inherit pkgs; };
           inherit (workspace) nodejs workspaceSrc;
+          harnessSpecsRegistryJson = inputs.agent-harness-specs.lib.registryJsonPath;
 
           pluginBuildCli = pkgs.writeShellApplication {
             name = "plugin-build";
             runtimeEnv = {
               NODE_BIN = "${nodejs}/bin/node";
               SDK_CLI = "${workspaceSrc}/src/cli.ts";
+              AGENT_HARNESS_SPECS_REGISTRY = "${harnessSpecsRegistryJson}";
             };
             text = builtins.readFile ./scripts/plugin-build.sh;
           };

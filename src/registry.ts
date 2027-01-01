@@ -26,6 +26,7 @@ export type HarnessExecutionModel = {
   readonly configFiles: ReadonlyArray<string>;
   readonly configShapes: ReadonlyArray<string>;
   readonly handlerTypes: ReadonlyArray<string>;
+  readonly hookEnvVars: Readonly<Record<string, string>>;
   readonly matcherModel: string | null;
   readonly failPolicy: HarnessFailPolicy;
   readonly timeoutConfigurable: boolean;
@@ -33,29 +34,45 @@ export type HarnessExecutionModel = {
   readonly wireProtocol: HarnessWireProtocol;
 };
 
+export type HarnessLifecycleEventSpec = {
+  readonly nativeName: string | null;
+  readonly verificationStatus: string;
+  readonly capabilities: ReadonlyArray<string>;
+  readonly decisionEncodings: Readonly<Record<string, string>>;
+};
+
 export type HarnessPluginPackaging = {
   readonly manifest: string | null;
   readonly manifestFormat: string | null;
   readonly hookFilePath: string | null;
   readonly activationScopes: ReadonlyArray<string>;
-  readonly agentPluginsStandard: boolean | null;
+  readonly agentPluginsStandard: boolean | string | null;
   readonly marketplace: boolean | null;
 };
 
 export type HarnessHookPluginSpec = {
   readonly harness: RegistryAdapterTarget;
   readonly executionModel: HarnessExecutionModel;
+  readonly events: Readonly<Record<string, HarnessLifecycleEventSpec>>;
   readonly packaging: HarnessPluginPackaging;
+  readonly surfaces: Readonly<Record<string, string>>;
+  readonly ui: Readonly<Record<string, string>>;
+  readonly transcriptStores: Readonly<Record<string, string>>;
+  readonly transcriptElements: Readonly<Record<string, string>>;
 };
 
 export type HarnessRegistry = {
   readonly schemaVersion: number;
   readonly canonical: Readonly<Record<string, unknown>>;
-  readonly harnesses: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly harnesses: Readonly<
+    Record<string, Readonly<Record<string, unknown>>>
+  >;
   readonly experiments: Readonly<Record<string, unknown>>;
 };
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+const isRecord = (
+  value: unknown,
+): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const asStringArray = (value: unknown): ReadonlyArray<string> =>
@@ -63,14 +80,66 @@ const asStringArray = (value: unknown): ReadonlyArray<string> =>
     ? value.filter((item): item is string => typeof item === "string")
     : [];
 
+const asStringRecord = (value: unknown): Readonly<Record<string, string>> =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (pair): pair is [string, string] => typeof pair[1] === "string",
+        ),
+      )
+    : {};
+
 const asStringOrNull = (value: unknown): string | null =>
   typeof value === "string" ? value : null;
 
 const asBooleanOrNull = (value: unknown): boolean | null =>
   typeof value === "boolean" ? value : null;
 
+const asBooleanOrStringOrNull = (value: unknown): boolean | string | null =>
+  typeof value === "boolean" || typeof value === "string" ? value : null;
+
 const asNumberOrNull = (value: unknown): number | null =>
   typeof value === "number" ? value : null;
+
+const extractVerificationStatusMap = (
+  value: unknown,
+): Readonly<Record<string, string>> =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).flatMap(([key, entry]) => {
+          if (!isRecord(entry)) {
+            return [];
+          }
+          const status = asStringOrNull(entry["verification_status"]);
+          return status !== null ? [[key, status] as const] : [];
+        }),
+      )
+    : {};
+
+const extractLifecycleEvents = (
+  value: unknown,
+): Readonly<Record<string, HarnessLifecycleEventSpec>> =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).flatMap(([key, entry]) => {
+          if (!isRecord(entry)) {
+            return [];
+          }
+          return [
+            [
+              key,
+              {
+                nativeName: asStringOrNull(entry["native_name"]),
+                verificationStatus:
+                  asStringOrNull(entry["verification_status"]) ?? "unverified",
+                capabilities: asStringArray(entry["capabilities"]),
+                decisionEncodings: asStringRecord(entry["decision_encodings"]),
+              },
+            ] as const,
+          ];
+        }),
+      )
+    : {};
 
 export const parseHarnessRegistry = (
   raw: unknown,
@@ -88,19 +157,36 @@ export const parseHarnessRegistry = (
   if (!isRecord(canonical) || !isRecord(harnesses)) {
     return err("Registry JSON must contain 'canonical' and 'harnesses' objects");
   }
-  const harnessMap: Record<string, Readonly<Record<string, unknown>>> = {};
-  for (const [name, entry] of Object.entries(harnesses)) {
-    if (!isRecord(entry)) {
-      return err(`Registry harness entry '${name}' must be an object`);
-    }
-    harnessMap[name] = entry;
+  const invalidHarness = Object.entries(harnesses).find(
+    ([, entry]) => !isRecord(entry),
+  );
+  if (invalidHarness !== undefined) {
+    return err(`Registry harness entry '${invalidHarness[0]}' must be an object`);
   }
+  const harnessMap: Readonly<Record<string, Readonly<Record<string, unknown>>>> =
+    Object.fromEntries(
+      Object.entries(harnesses).filter(
+        (pair): pair is [string, Readonly<Record<string, unknown>>] =>
+          isRecord(pair[1]),
+      ),
+    );
   return ok({
     schemaVersion,
     canonical,
     harnesses: harnessMap,
     experiments: isRecord(experiments) ? experiments : {},
   });
+};
+
+export const resolveDefaultRegistryPath = (
+  env: Readonly<Record<string, string | undefined>>,
+): Result<string, string> => {
+  const registryPath = env["AGENT_HARNESS_SPECS_REGISTRY"];
+  return registryPath !== undefined && registryPath.length > 0
+    ? ok(registryPath)
+    : err(
+        "AGENT_HARNESS_SPECS_REGISTRY is not set; run inside the Nix dev shell, plugin-build, or pass an explicit HarnessRegistry",
+      );
 };
 
 export const loadHarnessRegistry = (
@@ -118,6 +204,23 @@ export const loadHarnessRegistry = (
   }
 };
 
+export const loadDefaultHarnessRegistry = (
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Result<HarnessRegistry, string> => {
+  const resolved = resolveDefaultRegistryPath(env);
+  return resolved.ok ? loadHarnessRegistry(resolved.value) : resolved;
+};
+
+export const loadDefaultHarnessRegistryOrThrow = (
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): HarnessRegistry => {
+  const loaded = loadDefaultHarnessRegistry(env);
+  if (!loaded.ok) {
+    throw new Error(loaded.error);
+  }
+  return loaded.value;
+};
+
 export const extractHarnessHookPluginSpec = (
   registry: HarnessRegistry,
   target: RegistryAdapterTarget,
@@ -128,6 +231,7 @@ export const extractHarnessHookPluginSpec = (
   }
   const lifecycle = entry["lifecycle"];
   const plugins = entry["plugins"];
+  const observability = entry["observability"];
   if (!isRecord(lifecycle) || !isRecord(plugins)) {
     return err(
       `Harness '${target}' missing 'lifecycle' or 'plugins' section in registry`,
@@ -143,11 +247,7 @@ export const extractHarnessHookPluginSpec = (
 
   const rawFailPolicy = isRecord(exec["fail_policy"]) ? exec["fail_policy"] : {};
   const rawByScope = isRecord(rawFailPolicy["by_scope"])
-    ? Object.fromEntries(
-        Object.entries(rawFailPolicy["by_scope"]).filter(
-          (pair): pair is [string, string] => typeof pair[1] === "string",
-        ),
-      )
+    ? asStringRecord(rawFailPolicy["by_scope"])
     : undefined;
 
   const rawTimeouts = isRecord(exec["timeout_defaults"])
@@ -177,6 +277,7 @@ export const extractHarnessHookPluginSpec = (
       configFiles: asStringArray(exec["config_files"]),
       configShapes: asStringArray(exec["config_shapes"]),
       handlerTypes: asStringArray(exec["handler_types"]),
+      hookEnvVars: asStringRecord(exec["hook_env_vars"]),
       matcherModel: asStringOrNull(exec["matcher_model"]),
       failPolicy: {
         defaultPolicy: asStringOrNull(rawFailPolicy["default"]) ?? "unknown",
@@ -191,28 +292,50 @@ export const extractHarnessHookPluginSpec = (
         output: asStringOrNull(rawWire["output"]) ?? "",
       },
     },
+    events: extractLifecycleEvents(lifecycle["events"]),
     packaging: {
       manifest: asStringOrNull(manifestEntry["value"]),
       manifestFormat: asStringOrNull(manifestEntry["format"]),
       hookFilePath: asStringOrNull(hookPathEntry["value"]),
       activationScopes: asStringArray(scopesEntry["scopes"]),
-      agentPluginsStandard: asBooleanOrNull(standardEntry["value"]),
+      agentPluginsStandard: asBooleanOrStringOrNull(standardEntry["value"]),
       marketplace: asBooleanOrNull(marketplaceEntry["value"]),
     },
+    surfaces: extractVerificationStatusMap(plugins["surfaces"]),
+    ui: isRecord(observability)
+      ? extractVerificationStatusMap(observability["ui"])
+      : {},
+    transcriptStores: isRecord(observability)
+      ? extractVerificationStatusMap(observability["transcript_stores"])
+      : {},
+    transcriptElements: isRecord(observability)
+      ? extractVerificationStatusMap(observability["transcript_elements"])
+      : {},
   });
 };
 
 export const extractAllHarnessHookPluginSpecs = (
   registry: HarnessRegistry,
   targets: ReadonlyArray<RegistryAdapterTarget> = REGISTRY_ADAPTER_TARGETS,
-): Result<Readonly<Record<RegistryAdapterTarget, HarnessHookPluginSpec>>, string> => {
-  const out: Partial<Record<RegistryAdapterTarget, HarnessHookPluginSpec>> = {};
-  for (const target of targets) {
-    const spec = extractHarnessHookPluginSpec(registry, target);
-    if (!spec.ok) {
-      return spec;
+): Result<
+  Readonly<Record<RegistryAdapterTarget, HarnessHookPluginSpec>>,
+  string
+> => {
+  const entries = targets.reduce<
+    Result<ReadonlyArray<readonly [RegistryAdapterTarget, HarnessHookPluginSpec]>, string>
+  >((acc, target) => {
+    if (!acc.ok) {
+      return acc;
     }
-    out[target] = spec.value;
-  }
-  return ok(out as Record<RegistryAdapterTarget, HarnessHookPluginSpec>);
+    const spec = extractHarnessHookPluginSpec(registry, target);
+    return spec.ok ? ok([...acc.value, [target, spec.value] as const]) : spec;
+  }, ok([]));
+
+  return entries.ok
+    ? ok(
+        Object.fromEntries(entries.value) as Readonly<
+          Record<RegistryAdapterTarget, HarnessHookPluginSpec>
+        >,
+      )
+    : entries;
 };

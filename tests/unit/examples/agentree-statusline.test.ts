@@ -94,11 +94,11 @@ describe("examples/agentree-statusline dual-target build", () => {
       );
       const preInvocationParsed = JSON.parse(preInvocationStdout) as {
         readonly injectSteps: ReadonlyArray<{
-          readonly systemMessage: { readonly message: string };
+          readonly systemMessage: { readonly systemMessage: string };
         }>;
       };
       assert.ok(
-        preInvocationParsed.injectSteps[0]?.systemMessage.message.includes(
+        preInvocationParsed.injectSteps[0]?.systemMessage.systemMessage.includes(
           "⛳ skills/coding-agent-usage-line-report-eta: ETA",
         ),
       );
