@@ -1,6 +1,6 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { antigravityCliAdapter } from "../adapters/antigravity-cli/src/index.ts";
 import { claudeCodeAdapter } from "../adapters/claude-code/src/index.ts";
@@ -10,8 +10,8 @@ import {
   type EmittedFile,
   err,
   isTargetId,
+  loadPluginYaml,
   ok,
-  type PluginSpec,
   type Result,
   type TargetAdapter,
   type TargetId,
@@ -23,10 +23,11 @@ export const DEFAULT_ADAPTERS: ReadonlyArray<TargetAdapter> = [
 ];
 
 type CliCommand = {
-  readonly pluginModulePath: string;
+  readonly pluginSpecPath: string;
   readonly outDir: string;
   readonly targets?: ReadonlyArray<TargetId>;
   readonly nodeBin: string;
+  readonly esbuildBin?: string;
   readonly runtimeDir?: string;
   readonly reportPath?: string;
 };
@@ -40,6 +41,7 @@ export const parseCliArgs = (
       out: { type: "string" },
       target: { type: "string", multiple: true },
       "node-bin": { type: "string" },
+      "esbuild-bin": { type: "string" },
       "runtime-dir": { type: "string" },
       report: { type: "string" },
     },
@@ -47,10 +49,10 @@ export const parseCliArgs = (
     strict: true,
   });
 
-  const [subcommand, pluginModuleArg] = parsed.positionals;
-  if (subcommand !== "build" || pluginModuleArg === undefined) {
+  const [subcommand, pluginSpecArg] = parsed.positionals;
+  if (subcommand !== "build" || pluginSpecArg === undefined) {
     return err(
-      "Usage: node src/cli.ts build <plugin-module.ts> --out <dir> [--target <id>] [--node-bin <path>] [--runtime-dir <dir>] [--report <file>]",
+      "Usage: node src/cli.ts build <plugin.yaml> --out <dir> [--target <id>] [--node-bin <path>] [--esbuild-bin <path>] [--runtime-dir <dir>] [--report <file>]",
     );
   }
   const outDir = parsed.values.out;
@@ -68,13 +70,15 @@ export const parseCliArgs = (
   const targets =
     rawTargets !== undefined ? rawTargets.filter(isTargetId) : undefined;
   const nodeBin = parsed.values["node-bin"] ?? "node";
+  const esbuildBin = parsed.values["esbuild-bin"];
   const runtimeDir = parsed.values["runtime-dir"];
   const reportPath = parsed.values.report;
 
   return ok({
-    pluginModulePath: path.resolve(pluginModuleArg),
+    pluginSpecPath: path.resolve(pluginSpecArg),
     outDir: path.resolve(outDir),
     nodeBin,
+    ...(esbuildBin !== undefined ? { esbuildBin } : {}),
     ...(targets !== undefined ? { targets } : {}),
     ...(runtimeDir !== undefined
       ? { runtimeDir: path.resolve(runtimeDir) }
@@ -85,28 +89,18 @@ export const parseCliArgs = (
   });
 };
 
-const isPluginSpec = (value: unknown): value is PluginSpec =>
-  typeof value === "object" &&
-  value !== null &&
-  "metadata" in value &&
-  "features" in value &&
-  Array.isArray((value as { readonly features: unknown }).features);
-
-const loadPluginSpec = async (
-  modulePath: string,
-): Promise<Result<PluginSpec, string>> => {
-  const imported: Record<string, unknown> = (await import(
-    pathToFileURL(modulePath).href
-  )) as Record<string, unknown>;
-  const candidate = imported["default"] ?? imported["plugin"];
-  return isPluginSpec(candidate)
-    ? ok(candidate)
-    : err(
-        `Module '${modulePath}' must export a PluginSpec as 'default' or 'plugin'`,
-      );
+export type MaterializeOptions = {
+  readonly esbuildBin?: string;
 };
 
-const writeEmittedFile = (targetOutDir: string, file: EmittedFile): void => {
+const resolveEsbuildBin = (options?: MaterializeOptions): string =>
+  options?.esbuildBin ?? process.env["ESBUILD_BIN"] ?? "esbuild";
+
+const writeEmittedFile = (
+  targetOutDir: string,
+  file: EmittedFile,
+  options?: MaterializeOptions,
+): void => {
   const destPath = path.join(targetOutDir, file.relativePath);
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
 
@@ -128,6 +122,23 @@ const writeEmittedFile = (targetOutDir: string, file: EmittedFile): void => {
         fs.chmodSync(destPath, 0o755);
       }
       return;
+    case "bundleEsbuild":
+      execFileSync(
+        resolveEsbuildBin(options),
+        [
+          file.entryPoint,
+          "--bundle",
+          "--format=esm",
+          "--platform=node",
+          `--outfile=${destPath}`,
+        ],
+        { stdio: "pipe" },
+      );
+      if (file.executable === true) {
+        // u=rwx,go=rx
+        fs.chmodSync(destPath, 0o755);
+      }
+      return;
     default: {
       const exhaustive: never = file;
       return exhaustive;
@@ -138,24 +149,25 @@ const writeEmittedFile = (targetOutDir: string, file: EmittedFile): void => {
 export const materializeTargetBundle = (
   outRootDir: string,
   bundle: BuiltTargetBundle,
+  options?: MaterializeOptions,
 ): string => {
   const targetDir = path.join(outRootDir, bundle.target);
   fs.mkdirSync(targetDir, { recursive: true });
   const dirCopies = bundle.files.filter((file) => file.kind === "copyDir");
   const singleFiles = bundle.files.filter((file) => file.kind !== "copyDir");
-  dirCopies.forEach((file) => writeEmittedFile(targetDir, file));
-  singleFiles.forEach((file) => writeEmittedFile(targetDir, file));
+  dirCopies.forEach((file) => writeEmittedFile(targetDir, file, options));
+  singleFiles.forEach((file) => writeEmittedFile(targetDir, file, options));
   return targetDir;
 };
 
-const main = async (): Promise<void> => {
+const main = (): void => {
   const parsed = parseCliArgs(process.argv.slice(2));
   if (!parsed.ok) {
     process.stderr.write(`${parsed.error}\n`);
     process.exit(1);
   }
   const cmd = parsed.value;
-  const loaded = await loadPluginSpec(cmd.pluginModulePath);
+  const loaded = loadPluginYaml(cmd.pluginSpecPath);
   if (!loaded.ok) {
     process.stderr.write(`${loaded.error}\n`);
     process.exit(1);
@@ -165,6 +177,7 @@ const main = async (): Promise<void> => {
     DEFAULT_ADAPTERS,
     {
       nodeBin: cmd.nodeBin,
+      ...(cmd.esbuildBin !== undefined ? { esbuildBin: cmd.esbuildBin } : {}),
       ...(cmd.runtimeDir !== undefined ? { runtimeDir: cmd.runtimeDir } : {}),
     },
     cmd.targets,
@@ -176,8 +189,15 @@ const main = async (): Promise<void> => {
     process.exit(1);
   }
 
+  const materializeOpts: MaterializeOptions =
+    cmd.esbuildBin !== undefined ? { esbuildBin: cmd.esbuildBin } : {};
+
   const summary = built.value.map((bundle) => {
-    const targetDir = materializeTargetBundle(cmd.outDir, bundle);
+    const targetDir = materializeTargetBundle(
+      cmd.outDir,
+      bundle,
+      materializeOpts,
+    );
     return {
       target: bundle.target,
       outDir: targetDir,
@@ -203,5 +223,5 @@ const isDirectEntry =
     path.resolve(new URL(import.meta.url).pathname);
 
 if (isDirectEntry) {
-  await main();
+  main();
 }

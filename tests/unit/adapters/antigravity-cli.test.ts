@@ -1,17 +1,24 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import {
-  decodeAntigravityPreTool,
-  decodeAntigravityPrompt,
+  antigravityCliAdapter,
+  antigravityProtocol,
   dispatchAntigravityHookJson,
-  encodeAntigravityPreToolSubagent,
-  encodeAntigravityPrompt,
   type HookManifest,
   normalizeAntigravityStatuslineTranscriptPath,
   resolveAntigravityStoreDir,
 } from "../../../adapters/antigravity-cli/src/index.ts";
+import { materializeTargetBundle } from "../../../src/cli.ts";
+import {
+  buildTargetBundle,
+  definePlugin,
+  guard,
+  statusSurface,
+} from "../../../src/index.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
 const CLAIMS_ROOT = path.join(REPO_ROOT, "tests", "claims", "antigravity-cli");
@@ -22,7 +29,7 @@ const collectFiles = (dir: string): ReadonlyArray<string> =>
     return entry.isDirectory() ? collectFiles(full) : [full];
   });
 
-describe("Antigravity CLI wire protocol against recorded claim fixtures", () => {
+describe("Antigravity CLI HookProtocol against recorded claim fixtures", () => {
   it("decodes recorded PreInvocation fixture at 0-based invocationNum 0 and omits user_markdown", () => {
     const fixturePath = path.join(
       CLAIMS_ROOT,
@@ -32,7 +39,7 @@ describe("Antigravity CLI wire protocol against recorded claim fixtures", () => 
       "pre-invocation.json",
     );
     const raw: unknown = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
-    const decoded = decodeAntigravityPrompt(raw);
+    const decoded = antigravityProtocol.decodePrompt(raw);
     assert.equal(decoded.ok, true);
     if (decoded.ok) {
       assert.equal(decoded.value.invocationIndex, 0);
@@ -42,7 +49,7 @@ describe("Antigravity CLI wire protocol against recorded claim fixtures", () => 
       );
     }
 
-    const encoded = encodeAntigravityPrompt({
+    const encoded = antigravityProtocol.encodePrompt({
       kind: "addContext",
       text: "ETA rule",
     });
@@ -66,24 +73,176 @@ describe("Antigravity CLI wire protocol against recorded claim fixtures", () => 
       "pre-tool-use-invoke-subagent.json",
     );
     const raw: unknown = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
-    const decoded = decodeAntigravityPreTool(raw);
-    assert.equal(decoded.ok, true);
-    if (decoded.ok && decoded.value.operation === "subagent") {
-      assert.equal(decoded.value.input.prompt, "Reply with PONG only");
-      assert.equal(decoded.value.input.description, "Probe");
-      assert.equal(decoded.value.input.agentType, "research");
-      assert.equal(decoded.value.input.model, "flash_lite");
+    const decoded = antigravityProtocol.decodePreTool(raw);
+    if (!decoded.ok || decoded.value.operation !== "subagent") {
+      throw new Error(decoded.ok ? "Expected subagent" : decoded.error);
+    }
+    assert.equal(decoded.value.input.prompt, "Reply with PONG only");
+    assert.equal(decoded.value.input.description, "Probe");
+    assert.equal(decoded.value.input.agentType, "research");
+    assert.equal(decoded.value.input.model, "flash_lite");
 
-      const encoded = encodeAntigravityPreToolSubagent({
+    const encoded = antigravityProtocol.encodePreTool(decoded.value, {
+      decision: "rewrite",
+      patch: { prompt: "Reply with PONG only\n\nETA instruction" },
+    });
+    assert.deepEqual(encoded, {
+      decision: "allow",
+      overwrite: {
+        Prompt: "Reply with PONG only\n\nETA instruction",
+      },
+    });
+  });
+
+  it("encodes all six GuardAnswer variants over run_command shell guards", () => {
+    const decoded = antigravityProtocol.decodePreTool({
+      hookEventName: "PreToolUse",
+      toolCall: {
+        name: "run_command",
+        args: { CommandLine: "echo hi" },
+      },
+    });
+    if (!decoded.ok || decoded.value.operation !== "shell") {
+      throw new Error(decoded.ok ? "Expected shell" : decoded.error);
+    }
+
+    assert.deepEqual(
+      antigravityProtocol.encodePreTool(decoded.value, { decision: "allow" }),
+      {},
+    );
+    assert.deepEqual(
+      antigravityProtocol.encodePreTool(decoded.value, {
+        decision: "deny",
+        reason: "blocked",
+      }),
+      { decision: "deny", reason: "blocked" },
+    );
+    assert.deepEqual(
+      antigravityProtocol.encodePreTool(decoded.value, {
+        decision: "ask",
+        reason: "confirm",
+      }),
+      { decision: "ask", reason: "confirm" },
+    );
+    assert.deepEqual(
+      antigravityProtocol.encodePreTool(decoded.value, {
+        decision: "force_ask",
+        reason: "must confirm",
+      }),
+      { decision: "force_ask", reason: "must confirm" },
+    );
+    assert.deepEqual(
+      antigravityProtocol.encodePreTool(decoded.value, {
+        decision: "remind",
+        message: "remember checks",
+      }),
+      { decision: "allow", reason: "remember checks" },
+    );
+    assert.deepEqual(
+      antigravityProtocol.encodePreTool(decoded.value, {
         decision: "rewrite",
-        patch: { prompt: "Reply with PONG only\n\nETA instruction" },
-      });
-      assert.deepEqual(encoded, {
-        decision: "allow",
-        overwrite: {
-          Prompt: "Reply with PONG only\n\nETA instruction",
+        patch: { command: "echo safe" },
+      }),
+      { decision: "allow", overwrite: { CommandLine: "echo safe" } },
+    );
+  });
+
+  it("emits and executes non-Node POSIX sh hooks and exec status wrappers with zero node references", () => {
+    const fixtureScript = path.join(
+      REPO_ROOT,
+      "tests",
+      "unit",
+      "fixtures",
+      "deny-guard.sh",
+    );
+    const spec = definePlugin({
+      name: "sh-guard-demo",
+      version: "0.1.0",
+      description: "POSIX shell guard and status",
+      features: [
+        guard({
+          id: "shell-guard",
+          operation: "shell",
+          action: {
+            kind: "exec",
+            executable: {
+              command: "./bin/deny-guard.sh",
+              timeoutSeconds: 5,
+              assets: [
+                {
+                  relativePath: "bin/deny-guard.sh",
+                  sourcePath: fixtureScript,
+                  executable: true,
+                },
+              ],
+            },
+          },
+          capability: {
+            requires: ["tool.before.deny"],
+          },
+        }),
+        statusSurface({
+          id: "status-exec",
+          companionCommand: {
+            binName: "sh-status",
+            runtime: {
+              kind: "exec",
+              command: "/bin/sh",
+              args: ["-c", "printf 'ok\\n'"],
+            },
+          },
+          capability: {
+            requires: ["ui.status.inprocess"],
+            fallbacks: [
+              { id: "companion", requires: ["ui.status.companion"] },
+            ],
+            else: "fail-build",
+          },
+        }),
+      ],
+    });
+
+    const built = buildTargetBundle(spec, antigravityCliAdapter, {
+      nodeBin: "/should/not/appear/node",
+    });
+    if (!built.ok) {
+      throw new Error(built.error.message);
+    }
+
+    const hooksFile = built.value.files.find(
+      (f) => f.relativePath === "hooks.json",
+    );
+    const binFile = built.value.files.find(
+      (f) => f.relativePath === "bin/sh-status",
+    );
+    assert.ok(hooksFile !== undefined && hooksFile.kind === "text");
+    assert.ok(binFile !== undefined && binFile.kind === "text");
+    if (hooksFile !== undefined && hooksFile.kind === "text") {
+      assert.equal(hooksFile.content.includes("node"), false);
+      assert.equal(hooksFile.content.includes("hook-entry"), false);
+    }
+    if (binFile !== undefined && binFile.kind === "text") {
+      assert.equal(binFile.content.includes("node"), false);
+    }
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "agy-sh-guard-"));
+    try {
+      const agyDir = materializeTargetBundle(tmpRoot, built.value);
+      const stdout = execFileSync(
+        path.join(agyDir, "bin", "deny-guard.sh"),
+        [],
+        {
+          cwd: agyDir,
+          input: '{"hookEventName":"PreToolUse"}\n',
+          encoding: "utf8",
         },
+      );
+      assert.deepEqual(JSON.parse(stdout), {
+        decision: "deny",
+        reason: "blocked by sh guard",
       });
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 
@@ -182,7 +341,8 @@ describe("Antigravity CLI wire protocol against recorded claim fixtures", () => 
           readonly claim_id?: string;
           readonly results?: ReadonlyArray<{ readonly outcome?: string }>;
         };
-        const passed = parsed.results?.some((r) => r.outcome === "pass") === true;
+        const passed =
+          parsed.results?.some((r) => r.outcome === "pass") === true;
         return parsed.claim_id !== undefined && passed ? [parsed.claim_id] : [];
       }),
     );

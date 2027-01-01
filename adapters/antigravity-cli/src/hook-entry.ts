@@ -4,7 +4,7 @@ import {
   dispatchAntigravityHookJson,
   type HookManifest,
   parseHookManifest,
-} from "./protocol.mts";
+} from "./protocol.ts";
 
 const resolvePluginRoot = (
   env: Readonly<Record<string, string | undefined>>,

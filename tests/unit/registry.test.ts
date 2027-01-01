@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { describe, it } from "node:test";
 import {
   antigravityCliAdapter,
+  antigravityProtocol,
+  antigravityToolConfigFromSpec,
   createAntigravityCliAdapter,
-  encodeAntigravityPrompt,
+  createAntigravityProtocol,
 } from "../../adapters/antigravity-cli/src/index.ts";
 import {
   claudeCodeAdapter,
+  claudeToolConfigFromSpec,
   createClaudeCodeAdapter,
+  createClaudeCodeProtocol,
 } from "../../adapters/claude-code/src/index.ts";
-import { plugin as agentreePlugin } from "../../examples/agentree-statusline/plugin.ts";
 import {
   buildTargetBundle,
   DEFAULT_CAPABILITY_MATRIX,
@@ -19,10 +23,23 @@ import {
   type HarnessRegistry,
   loadDefaultHarnessRegistryOrThrow,
   loadHarnessRegistry,
+  loadPluginYaml,
   parseHarnessRegistry,
   REGISTRY_ADAPTER_TARGETS,
   resolveDefaultRegistryPath,
 } from "../../src/index.ts";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
+
+const loadAgentreePlugin = () => {
+  const loaded = loadPluginYaml(
+    path.join(REPO_ROOT, "examples", "agentree-statusline", "plugin.yaml"),
+  );
+  if (!loaded.ok) {
+    throw new Error(loaded.error);
+  }
+  return loaded.value;
+};
 
 describe("agent-harness-specs compiled registry", () => {
   it("rejects malformed registry roots and missing env var", () => {
@@ -35,7 +52,7 @@ describe("agent-harness-specs compiled registry", () => {
     assert.equal(resolveDefaultRegistryPath({}).ok, false);
   });
 
-  it("loads all four target harness hook/plugin specs from AGENT_HARNESS_SPECS_REGISTRY", () => {
+  it("loads all four target harness hook/plugin specs and tool mappings from AGENT_HARNESS_SPECS_REGISTRY", () => {
     const registryPath = process.env["AGENT_HARNESS_SPECS_REGISTRY"];
     assert.ok(
       registryPath !== undefined && registryPath.length > 0,
@@ -59,6 +76,7 @@ describe("agent-harness-specs compiled registry", () => {
       assert.ok(spec.executionModel.wireProtocol.transport.length > 0);
       assert.ok(spec.executionModel.failPolicy.defaultPolicy.length > 0);
       assert.ok(spec.packaging.activationScopes.length > 0);
+      assert.ok((spec.tools["tool.shell"]?.mappings.length ?? 0) > 0);
     }
 
     assert.equal(
@@ -82,12 +100,36 @@ describe("Adapter contract parity with agent-harness-specs", () => {
     assert.deepEqual(DEFAULT_CAPABILITY_MATRIX, derived.value);
   });
 
-  it("keeps Claude Code and Antigravity emitted manifest, hook paths, and event names in lockstep with registry", () => {
+  it("keeps Claude Code and Antigravity emitted manifest, hook paths, event names, and protocols in lockstep with registry", () => {
+    const agentreePlugin = loadAgentreePlugin();
     const registry = loadDefaultHarnessRegistryOrThrow();
     const specs = extractAllHarnessHookPluginSpecs(registry);
     if (!specs.ok) {
       throw new Error(specs.error);
     }
+
+    const claudeSpec = specs.value["claude-code"];
+    const agySpec = specs.value["antigravity-cli"];
+
+    const claudeProto = createClaudeCodeProtocol(
+      claudeToolConfigFromSpec(claudeSpec),
+    );
+    const agyProto = createAntigravityProtocol(
+      antigravityToolConfigFromSpec(agySpec),
+    );
+    assert.equal(
+      claudeProto.decodePreTool({
+        tool_name: "Bash",
+        tool_input: { command: "ls" },
+      }).ok,
+      true,
+    );
+    assert.equal(
+      agyProto.decodePreTool({
+        toolCall: { name: "run_command", args: { CommandLine: "ls" } },
+      }).ok,
+      true,
+    );
 
     const claudeBundle = buildTargetBundle(agentreePlugin, claudeCodeAdapter, {
       nodeBin: "node",
@@ -95,7 +137,6 @@ describe("Adapter contract parity with agent-harness-specs", () => {
     if (!claudeBundle.ok) {
       throw new Error(claudeBundle.error.message);
     }
-    const claudeSpec = specs.value["claude-code"];
     const claudePaths = claudeBundle.value.files.map((f) => f.relativePath);
     assert.ok(
       claudeSpec.packaging.manifest !== null &&
@@ -112,7 +153,6 @@ describe("Adapter contract parity with agent-harness-specs", () => {
     if (!agyBundle.ok) {
       throw new Error(agyBundle.error.message);
     }
-    const agySpec = specs.value["antigravity-cli"];
     const agyPaths = agyBundle.value.files.map((f) => f.relativePath);
     assert.ok(
       agySpec.packaging.manifest !== null &&
@@ -145,7 +185,7 @@ describe("Adapter contract parity with agent-harness-specs", () => {
     assert.ok(
       postInvEncoding.includes("injectSteps[].systemMessage.systemMessage"),
     );
-    const encodedPrompt = encodeAntigravityPrompt({
+    const encodedPrompt = antigravityProtocol.encodePrompt({
       kind: "addContext",
       text: "parity check",
     });
@@ -155,6 +195,7 @@ describe("Adapter contract parity with agent-harness-specs", () => {
   });
 
   it("reads custom manifest and hook paths dynamically from an injected registry", () => {
+    const agentreePlugin = loadAgentreePlugin();
     const base = loadDefaultHarnessRegistryOrThrow();
     const baseClaude = base.harnesses["claude-code"];
     const baseAgy = base.harnesses["antigravity-cli"];

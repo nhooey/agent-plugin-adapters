@@ -54,14 +54,21 @@
         { pkgs, ... }:
         let
           workspace = import ./nix/workspace.nix { inherit pkgs; };
-          inherit (workspace) nodejs workspaceSrc;
+          inherit (workspace)
+            esbuild
+            nodejs
+            workspaceSrc
+            workspaceTree
+            ;
           harnessSpecsRegistryJson = inputs.agent-harness-specs.lib.registryJsonPath;
 
           pluginBuildCli = pkgs.writeShellApplication {
             name = "plugin-build";
+            runtimeInputs = [ esbuild ];
             runtimeEnv = {
               NODE_BIN = "${nodejs}/bin/node";
-              SDK_CLI = "${workspaceSrc}/src/cli.ts";
+              ESBUILD_BIN = "${esbuild}/bin/esbuild";
+              SDK_CLI = "${workspaceTree}/src/cli.ts";
               AGENT_HARNESS_SPECS_REGISTRY = "${harnessSpecsRegistryJson}";
             };
             text = builtins.readFile ./scripts/plugin-build.sh;
@@ -77,7 +84,7 @@
                   nativeBuildInputs = [ pluginBuildCli ];
                 }
                 ''
-                  plugin-build build ${workspaceSrc}/examples/agentree-statusline/plugin.ts --out "$out" --node-bin ${nodejs}/bin/node
+                  plugin-build build ${workspaceSrc}/examples/agentree-statusline/plugin.yaml --out "$out" --node-bin ${nodejs}/bin/node
                 '';
           };
         };

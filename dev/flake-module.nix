@@ -13,7 +13,12 @@
     { pkgs, system, ... }:
     let
       workspace = import ../nix/workspace.nix { inherit pkgs; };
-      inherit (workspace) nodejs workspaceNodeModules workspaceSrc;
+      inherit (workspace)
+        esbuild
+        nodejs
+        workspaceNodeModules
+        workspaceSrc
+        ;
 
       plansPkg = inputs.declarative-plans.packages.${system}.plans;
       markdownSentencePerLinePkg = inputs.document-skills.packages.${system}.markdown-sentence-per-line;
@@ -27,6 +32,7 @@
           Run {bold}menu{reset} to list available commands.
         '';
         packages = [
+          esbuild
           nodejs
           plansPkg
           markdownSentencePerLinePkg
@@ -43,6 +49,10 @@
           {
             name = "AGENT_HARNESS_SPECS_REGISTRY";
             value = "${harnessSpecsRegistryJson}";
+          }
+          {
+            name = "ESBUILD_BIN";
+            value = "${esbuild}/bin/esbuild";
           }
         ];
         devshell.startup.link-node-modules.text = builtins.readFile ../scripts/link-node-modules.sh;
@@ -76,11 +86,13 @@
           pkgs.runCommand "agent-plugin-adapters-workspace-checks"
             {
               nativeBuildInputs = [
+                esbuild
                 nodejs
               ];
               src = workspaceSrc;
               workspaceNodeModules = "${workspaceNodeModules}/node_modules";
               AGENT_HARNESS_SPECS_REGISTRY = "${harnessSpecsRegistryJson}";
+              ESBUILD_BIN = "${esbuild}/bin/esbuild";
             }
             ''
               bash ${../scripts/check-workspace.sh}

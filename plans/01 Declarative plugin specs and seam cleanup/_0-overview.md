@@ -1,5 +1,5 @@
 ---
-state: proposed
+state: implemented
 needs:
   - add-declarative-plugin-yaml-schema-and-remove-dead-handlers
   - generalize-sdk-surfaces-guards-and-hook-protocol-seam
@@ -18,12 +18,6 @@ Replace static TypeScript data-as-code plugin definitions and unused callback se
 | Subprocess hooks and companion commands hardcode `${nodeBin}` wrappers in `adapters/antigravity-cli/` | Subprocess hooks and companion commands invoke any executable path or Nix binary (Rust, Go, Babashka, Python, shell, or TS/JS) |
 
 **Scope:** Refactor / schema & seam deepening · Targets `src/`, `adapters/{claude-code,antigravity-cli}/`, `examples/agentree-statusline/`, `tests/unit/`, `README.md`, and `AGENTS.md` · Hard constraints: zero backwards-compatibility shims for dead `handler` fields, strict TypeScript 7 (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), pure functional Tier-1 core with I/O at the edges, and `nix flake check` passing offline.
-
-## Decisions needed
-
-| Decision | Recommended default | Blocks | Details in `_1-decisions.md` |
-| --- | --- | --- | --- |
-| Keep optional `.ts` plugin entry points alongside `plugin.yaml` | Make `plugin.yaml` the primary declarative contract and accept `.ts` only as an internal SDK API, removing `examples/agentree-statusline/plugin.ts` | `add-declarative-plugin-yaml-schema-and-remove-dead-handlers` | [Declarative plugin YAML over TypeScript builders](_1-decisions.md#declarative-plugin-yaml-over-typescript-builders) |
 
 ## Desired state
 

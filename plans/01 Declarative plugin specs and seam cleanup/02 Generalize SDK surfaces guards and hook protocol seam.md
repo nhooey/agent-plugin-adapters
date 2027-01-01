@@ -1,5 +1,5 @@
 ---
-state: proposed
+state: implemented
 needs:
   - add-declarative-plugin-yaml-schema-and-remove-dead-handlers
 touches:

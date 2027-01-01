@@ -11,22 +11,17 @@ import {
   type EmittedFile,
   err,
   type FeatureDecl,
-  type GuardAnswer,
-  type HostContext,
+  type GuardDecl,
   ok,
   type PluginMetadata,
   type PluginName,
   pluginName,
   type PluginSpec,
-  type PromptAnswer,
-  type PromptEvent,
   type PromptHookDecl,
   type ReceiptSurfaceDecl,
   type Result,
   type SkillDecl,
   type StatusSurfaceDecl,
-  type SubagentGuardDecl,
-  type SubagentInput,
   type TargetAdapter,
   type TargetId,
 } from "./types.ts";
@@ -61,85 +56,21 @@ export const definePlugin = (input: DefinePluginInput): PluginSpec => {
   };
 };
 
-export const skill = (
-  input: Omit<SkillDecl, "kind">,
-): SkillDecl => ({
+export const skill = (input: Omit<SkillDecl, "kind">): SkillDecl => ({
   kind: "skill",
   ...input,
 });
 
-export const defaultOncePerConversationHandler = (
-  event: PromptEvent,
-  contextText: string,
-  _host: HostContext,
-): PromptAnswer =>
-  event.invocationIndex === 0
-    ? { kind: "addContext", text: contextText }
-    : { kind: "pass" };
-
-export const onPrompt = (input: {
-  readonly id: string;
-  readonly oncePerConversation: boolean;
-  readonly contextAsset: {
-    readonly bundlePath: string;
-    readonly sourcePath: string;
-  };
-  readonly handler?: (
-    event: PromptEvent,
-    contextText: string,
-    host: HostContext,
-  ) => PromptAnswer;
-  readonly capability: PromptHookDecl["capability"];
-}): PromptHookDecl => ({
+export const onPrompt = (
+  input: Omit<PromptHookDecl, "kind">,
+): PromptHookDecl => ({
   kind: "onPrompt",
-  id: input.id,
-  oncePerConversation: input.oncePerConversation,
-  contextAsset: input.contextAsset,
-  handler:
-    input.handler ??
-    (input.oncePerConversation
-      ? defaultOncePerConversationHandler
-      : (_event, contextText) => ({ kind: "addContext", text: contextText })),
-  capability: input.capability,
+  ...input,
 });
 
-export const defaultAppendSubagentHandler = (
-  input: SubagentInput,
-  appendText: string,
-  _host: HostContext,
-): GuardAnswer<"subagent"> => {
-  const trimmedAppend = appendText.trim();
-  if (trimmedAppend.length === 0 || input.prompt.includes(trimmedAppend)) {
-    return { decision: "allow" };
-  }
-  const separator = input.prompt.endsWith("\n") ? "\n" : "\n\n";
-  return {
-    decision: "rewrite",
-    patch: {
-      prompt: `${input.prompt}${separator}${trimmedAppend}`,
-    },
-  };
-};
-
-export const guardSubagent = (input: {
-  readonly id: string;
-  readonly appendAsset: {
-    readonly bundlePath: string;
-    readonly sourcePath: string;
-  };
-  readonly handler?: (
-    subagentInput: SubagentInput,
-    appendText: string,
-    host: HostContext,
-  ) => GuardAnswer<"subagent">;
-  readonly capability: SubagentGuardDecl["capability"];
-}): SubagentGuardDecl => ({
+export const guard = (input: Omit<GuardDecl, "kind">): GuardDecl => ({
   kind: "guard",
-  id: input.id,
-  operation: "subagent",
-  appendAsset: input.appendAsset,
-  handler: input.handler ?? defaultAppendSubagentHandler,
-  capability: input.capability,
+  ...input,
 });
 
 export const statusSurface = (
@@ -161,8 +92,7 @@ export const resolvePluginStoreDir = (
   name: PluginName,
   homeDir: string,
 ): string => {
-  const explicit =
-    env["CLAUDE_PLUGIN_DATA"] ?? env["PLUGIN_DATA"];
+  const explicit = env["CLAUDE_PLUGIN_DATA"] ?? env["PLUGIN_DATA"];
   if (explicit !== undefined && explicit.length > 0) {
     return explicit;
   }

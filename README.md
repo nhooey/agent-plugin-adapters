@@ -1,14 +1,20 @@
 # agent-plugin-adapters
 
-A coding-agent plugin written once, against a harness-agnostic API, with adapters for Claude Code, Antigravity CLI and OpenCode.
+A cross-harness coding-agent plugin-bundle compiler that reads declarative `plugin.yaml` specifications and compiles capability-resolved plugin bundles per harness from [`nhooey/agent-harness-specs`](https://github.com/nhooey/agent-harness-specs).
 
-Each harness offers a different set of extension points: hooks, tools, skills, status lines, panes, subagents.
-An adapter maps the plugin's features onto its harness and degrades each one by what that harness has proven it can do, rather than limiting every harness to the features they all share.
+Each harness offers a different set of extension points: hooks, tools, skills, status lines, panes, and subagents.
+An adapter resolves each plugin feature against the target harness's verified capabilities in `agent-harness-specs` and degrades unsupported features through explicit fallbacks rather than restricting plugins to the lowest common denominator.
 
-The repository holds the two-target TypeScript SDK (`src/`), the Claude Code and Antigravity CLI adapters (`adapters/`), empirically proven Antigravity CLI runtime claims (`tests/claims/antigravity-cli/`), the `agentree-statusline` dual-target plugin definition (`examples/agentree-statusline/`), research reports (`docs/reports/`), and the plan graph ([`plans/`](plans/README.md)).
+## Scope boundary
+
+- **What this repository owns:** Declarative `plugin.yaml` validation, capability fallback resolution, unified `HookProtocol` wire codecs, and deterministic multi-harness plugin-bundle emission (`plugin-build`).
+- **What reads `nhooey/agent-harness-specs` directly:** Nix, Rust, and Go tools that only need harness paths, schemas, or hook envelopes consume `nhooey/agent-harness-specs` (`lib.registry` / `lib.registryJsonPath`) directly rather than depending on this compiler.
+- **What owns host installation:** Installing and wiring emitted bundles into user or project harness directories belongs to `nhooey/agent-plugins-nix`.
+
+The repository holds the pure TypeScript compiler core (`src/`), per-harness adapters (`adapters/`), empirically proven Antigravity CLI runtime claims (`tests/claims/antigravity-cli/`), the `agentree-statusline` declarative plugin example (`examples/agentree-statusline/plugin.yaml`), research reports (`docs/reports/`), and the plan graph ([`plans/`](plans/README.md)).
 
 ## Development
 
-`nix develop` enters the dev shell, links `node_modules` from the Nix store, and installs the project's agent skills.
-`nix fmt` formats the repository and `nix flake check` runs formatting, strict TypeScript type-checking, and all SDK, adapter, claim-citation, and plugin-bundle tests.
-`nix build .#agentree-statusline-bundles` emits deterministic `claude-code` and `antigravity-cli` plugin directories.
+`nix develop` enters the dev shell, links `node_modules` from the Nix store, sets `AGENT_HARNESS_SPECS_REGISTRY`, and reconciles project skills from `.agents/skills.yaml`.
+`nix fmt` formats the repository and `nix flake check` runs formatting, strict TypeScript type-checking, plan checks, and all SDK, schema, registry-parity, adapter, and plugin-bundle tests.
+`nix build .#agentree-statusline-bundles` compiles `examples/agentree-statusline/plugin.yaml` into deterministic `claude-code` and `antigravity-cli` plugin directories.

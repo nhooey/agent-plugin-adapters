@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { describe, it } from "node:test";
 import {
   ANTIGRAVITY_CLAIMS,
@@ -6,7 +7,9 @@ import {
   type CapabilityMatrix,
   DEFAULT_CAPABILITY_MATRIX,
   definePlugin,
+  loadPluginYaml,
   ok,
+  parsePluginYaml,
   pluginName,
   receiptSurface,
   resolveFeatureForTarget,
@@ -17,9 +20,13 @@ import {
   toPluginName,
 } from "../../src/index.ts";
 
+const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
+
 describe("SDK branded constructors", () => {
   it("validates three-segment ClaimId strings", () => {
-    const valid = toClaimId("antigravity-cli/statusline/stdin-and-multiline-stdout");
+    const valid = toClaimId(
+      "antigravity-cli/statusline/stdin-and-multiline-stdout",
+    );
     assert.equal(valid.ok, true);
 
     const invalid = toClaimId("missing-segments");
@@ -29,6 +36,82 @@ describe("SDK branded constructors", () => {
   it("validates kebab-case PluginName strings", () => {
     assert.equal(toPluginName("agentree-statusline").ok, true);
     assert.equal(toPluginName("Bad_Name").ok, false);
+  });
+});
+
+describe("Declarative plugin.yaml schema", () => {
+  it("loads examples/agentree-statusline/plugin.yaml and resolves relative asset paths", () => {
+    const yamlPath = path.join(
+      REPO_ROOT,
+      "examples",
+      "agentree-statusline",
+      "plugin.yaml",
+    );
+    const loaded = loadPluginYaml(yamlPath);
+    if (!loaded.ok) {
+      throw new Error(loaded.error);
+    }
+    assert.equal(loaded.value.metadata.name, "agentree-statusline");
+    assert.equal(loaded.value.features.length, 5);
+
+    const skillFeature = loaded.value.features.find((f) => f.kind === "skill");
+    assert.ok(skillFeature !== undefined && skillFeature.kind === "skill");
+    if (skillFeature !== undefined && skillFeature.kind === "skill") {
+      assert.equal(
+        skillFeature.files[0]?.sourcePath,
+        path.join(
+          REPO_ROOT,
+          "examples",
+          "agentree-statusline",
+          "assets",
+          "coding-agent-usage-line-report-eta",
+          "SKILL.md",
+        ),
+      );
+    }
+  });
+
+  it("rejects YAML syntax errors, unknown fields, and invalid plugin names", () => {
+    assert.equal(parsePluginYaml("name: [unclosed", "/tmp").ok, false);
+
+    const unknownField = parsePluginYaml(
+      [
+        "name: demo-plugin",
+        'version: "0.1.0"',
+        "description: Demo",
+        "unexpectedKey: true",
+        "features: []",
+      ].join("\n"),
+      "/tmp",
+    );
+    assert.equal(unknownField.ok, false);
+
+    const badName = parsePluginYaml(
+      [
+        "name: Bad_Name",
+        'version: "0.1.0"',
+        "description: Demo",
+        "features: []",
+      ].join("\n"),
+      "/tmp",
+    );
+    assert.equal(badName.ok, false);
+
+    const badCapability = parsePluginYaml(
+      [
+        "name: demo-plugin",
+        'version: "0.1.0"',
+        "description: Demo",
+        "features:",
+        "  - kind: surface.receipt",
+        "    id: r1",
+        "    capability:",
+        "      requires:",
+        "        - not.a.real.flag",
+      ].join("\n"),
+      "/tmp",
+    );
+    assert.equal(badCapability.ok, false);
   });
 });
 

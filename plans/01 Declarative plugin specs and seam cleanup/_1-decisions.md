@@ -11,8 +11,7 @@
 
 ## Declarative plugin YAML over TypeScript builders
 
-- **Status:** Open (blocks `add-declarative-plugin-yaml-schema-and-remove-dead-handlers`).
-- **Recommended default:** Make `plugin.yaml` the primary CLI input format for `plugin-build`, migrate `examples/agentree-statusline/plugin.ts` to `examples/agentree-statusline/plugin.yaml`, and drop unused `handler` callbacks from `PromptHookDecl` and `SubagentGuardDecl`.
+- **Decision:** Make `plugin.yaml` the primary CLI input format for `plugin-build`, migrate `examples/agentree-statusline/plugin.ts` to `examples/agentree-statusline/plugin.yaml`, and drop unused `handler` callbacks from `PromptHookDecl` and `SubagentGuardDecl`.
 - **Drivers:** `examples/agentree-statusline/plugin.ts` is 134 lines of purely static metadata, asset paths, and capability fallbacks, and neither adapter ever executes `feature.handler`. Moving static declarations to validated YAML shrinks plugin definitions, enables non-TS authors to declare plugins directly, and removes a misleading seam.
 
 ### Alternatives Considered
