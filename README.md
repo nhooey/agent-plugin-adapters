@@ -18,4 +18,5 @@ The repository holds the pure TypeScript compiler core (`src/`), per-harness ada
 `nix develop` enters the dev shell, links `node_modules` from the Nix store, sets `AGENT_HARNESS_SPECS_REGISTRY`, and reconciles project skills from `.agents/skills.yaml`.
 `nix fmt` formats the repository and `nix flake check` runs formatting, strict TypeScript type-checking, plan checks, and all SDK, schema, registry-parity, adapter, and plugin-bundle tests.
 `nix build .#agentree-statusline-bundles` compiles `examples/agentree-statusline/plugin.yaml` into deterministic `claude-code` and `antigravity-cli` plugin directories through `flake.lib.mkPluginBundles`.
+`nix build .#types` emits offline TypeScript `.d.ts` declarations for `src/hook-types.ts` (with `flake.lib.hookTypesDir` exposing the single-file source directory directly) without pulling `node_modules`.
 Downstream flakes call `agent-plugin-adapters.lib.mkPluginBundles { inherit pkgs src; }` to obtain `{ all, byTarget = { antigravity-cli, claude-code, codex, opencode }; }` derivations without IFD.

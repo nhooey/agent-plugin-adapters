@@ -25,6 +25,11 @@
       systems,
       ...
     }@inputs:
+    let
+      hookTypes = import ./nix/hook-types.nix {
+        inherit (inputs.nixpkgs) lib;
+      };
+    in
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = import systems;
 
@@ -51,6 +56,7 @@
       };
 
       flake.lib = {
+        inherit (hookTypes) hookTypesDir;
         mkPluginBundles = import ./nix/mk-plugin-bundles.nix {
           harnessSpecsRegistryJson = inputs.agent-harness-specs.lib.registryJsonPath;
         };
@@ -98,6 +104,7 @@
             default = pluginBuildCli;
             plugin-build = pluginBuildCli;
             agentree-statusline-bundles = agentreeBundles.all;
+            types = hookTypes.mkTypesPackage pkgs;
           };
         };
     };

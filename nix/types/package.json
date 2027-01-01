@@ -1,0 +1,17 @@
+{
+  "name": "agent-plugin-adapters",
+  "private": true,
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts"
+    },
+    "./hook-types": {
+      "types": "./hook-types.d.ts"
+    },
+    "./hook-types.js": {
+      "types": "./hook-types.d.ts"
+    }
+  }
+}
