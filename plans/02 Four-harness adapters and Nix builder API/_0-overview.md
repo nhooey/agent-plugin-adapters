@@ -1,5 +1,5 @@
 ---
-state: proposed
+state: approved
 needs:
   - add-codex-adapter-with-ask-to-deny-lowering
   - add-opencode-v2-esm-adapter-and-subprocess-shim
@@ -35,7 +35,6 @@ Extend `agent-plugin-adapters` from two targets (`claude-code`, `antigravity-cli
 
 ### Non-Goals
 
-- **Schema cleanup and `plugin.yaml` migration:** owned by [01 Declarative plugin specs and seam cleanup](<../01 Declarative plugin specs and seam cleanup/_0-overview.md>).
 - **Retiring legacy local `tests/claims/` or adopting `nix-dev-modules`:** owned by [03 Claim retirement and dev flake convergence](<../03 Claim retirement and dev flake convergence/_0-overview.md>).
 - **Clojure/Cherry/Squint build helpers and dev REPL shims:** owned by [04 Clojure in-process plugins and live REPL dev loop](<../04 Clojure in-process plugins and live REPL dev loop/_0-overview.md>).
 - **Host plugin activation, Home Manager modules, and unified `off | remind | block` host switches:** owned by `nhooey/agent-plugins-nix`.
@@ -52,10 +51,8 @@ Extend `agent-plugin-adapters` from two targets (`claude-code`, `antigravity-cli
 
 ```mermaid
 flowchart LR
-  p01["Plan 01 Goal (plugin.yaml + HookProtocol)"] --> c1["01 Codex adapter (ask -> deny)"]
-  p01 --> c2["02 OpenCode V2 ESM adapter + shim"]
-  c1 --> c3["03 flake.lib.mkPluginBundles + 4-harness parity"]
-  c2 --> c3
+  c1["01 Codex adapter (ask -> deny)"] --> c3["03 flake.lib.mkPluginBundles + 4-harness parity"]
+  c2["02 OpenCode V2 ESM adapter + shim"] --> c3
 ```
 
 | Deliverable | Owns | Leaf |

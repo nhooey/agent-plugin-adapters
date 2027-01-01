@@ -33,7 +33,6 @@ Retire the pre-`citena` local `tests/claims/` directory and hardcoded claim-ID t
 ### Non-Goals
 
 - **`nhooey/citena` core schema cutover and lockstep migration of `nhooey/agent-harness-specs`:** owned externally and tracked here only as `agent-harness-specs-citena-cutover-gate`.
-- **`plugin.yaml` schema and `HookProtocol` refactoring:** owned by [01 Declarative plugin specs and seam cleanup](<../01 Declarative plugin specs and seam cleanup/_0-overview.md>).
 - **Adding `codex` / `opencode` adapters or Clojure in-process compilation:** owned by [02 Four-harness adapters and Nix builder API](<../02 Four-harness adapters and Nix builder API/_0-overview.md>) and [04 Clojure in-process plugins and live REPL dev loop](<../04 Clojure in-process plugins and live REPL dev loop/_0-overview.md>).
 
 ### Rabbit Holes
@@ -47,9 +46,8 @@ Retire the pre-`citena` local `tests/claims/` directory and hardcoded claim-ID t
 
 ```mermaid
 flowchart LR
-  p01["Plan 01 Goal"] --> d2["02 Migrate & delete local claims"]
-  gate["01 agent-harness-specs Citena cutover gate"] --> d2
-  p01 --> d3["03 Converge dev/ onto nix-dev-modules"]
+  gate["01 agent-harness-specs Citena cutover gate"] --> d2["02 Migrate & delete local claims"]
+  d3["03 Converge dev/ onto nix-dev-modules"]
 ```
 
 | Deliverable | Owns | Leaf |

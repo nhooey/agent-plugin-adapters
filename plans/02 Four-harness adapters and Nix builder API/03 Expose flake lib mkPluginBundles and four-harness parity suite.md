@@ -1,5 +1,5 @@
 ---
-state: proposed
+state: approved
 needs:
   - add-codex-adapter-with-ask-to-deny-lowering
   - add-opencode-v2-esm-adapter-and-subprocess-shim
@@ -9,7 +9,7 @@ touches:
   - tests/unit/registry.test.ts
   - README.md
   - AGENTS.md
-observed-commit: 78ecbd4
+observed-commit: 5774dfb
 ---
 
 # Expose flake lib mkPluginBundles and four-harness parity suite

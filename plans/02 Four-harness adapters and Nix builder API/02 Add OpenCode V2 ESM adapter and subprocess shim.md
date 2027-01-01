@@ -1,7 +1,5 @@
 ---
-state: proposed
-needs:
-  - 01 Declarative plugin specs and seam cleanup/goal
+state: approved
 touches:
   - src/types.ts
   - src/capabilities.ts
@@ -13,7 +11,7 @@ touches:
   - tests/unit/registry.test.ts
   - scripts/check-workspace.sh
   - dev/flake-module.nix
-observed-commit: 78ecbd4
+observed-commit: 5774dfb
 ---
 
 # Add OpenCode V2 ESM adapter and subprocess shim
