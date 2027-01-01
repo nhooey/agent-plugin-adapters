@@ -88,10 +88,29 @@ describe("agent-harness-specs compiled registry", () => {
       const spec: HarnessHookPluginSpec = specs.value[target];
       assert.equal(spec.harness, target);
       assert.ok(spec.executionModel.wireProtocol.transport.length > 0);
+      assert.ok(spec.executionModel.wireSchema !== undefined);
+      assert.ok(spec.executionModel.wireSchema.envelopeStyle.length > 0);
+      assert.ok(
+        Object.keys(spec.executionModel.wireSchema.verdictMap).length > 0,
+      );
       assert.ok(spec.executionModel.failPolicy.defaultPolicy.length > 0);
       assert.ok(spec.packaging.activationScopes.length > 0);
       assert.ok((spec.tools["tool.shell"]?.mappings.length ?? 0) > 0);
+      assert.ok((spec.hookToolAliases["tool.shell"]?.length ?? 0) > 0);
     }
+
+    assert.equal(
+      specs.value["codex"].executionModel.wireSchema?.askFallback,
+      "deny",
+    );
+    assert.deepEqual(specs.value["codex"].hookToolAliases["tool.shell"], [
+      "Bash",
+    ]);
+    assert.ok(
+      specs.value["claude-code"].hookToolAliases["tool.file_edit"]?.includes(
+        "NotebookEdit",
+      ),
+    );
 
     assert.equal(
       specs.value["antigravity-cli"].executionModel.wireProtocol.transport,
