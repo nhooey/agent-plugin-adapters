@@ -1,5 +1,5 @@
 ---
-state: approved
+state: implemented
 touches:
   - dev/flake.nix
   - dev/flake.lock
