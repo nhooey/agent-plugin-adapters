@@ -128,13 +128,68 @@ export type AntigravityPreInvocationOutput = {
   readonly metadata?: Readonly<Record<string, unknown>>;
 };
 
+export type AntigravityStatusLineWorkspace = {
+  readonly current_dir?: string;
+  readonly project_dir?: string;
+};
+
+export type AntigravityStatusLineModel = {
+  readonly id?: string;
+  readonly display_name?: string;
+  readonly effort?: string;
+};
+
+export type AntigravityStatusLineCurrentUsage = {
+  readonly input_tokens?: number;
+  readonly output_tokens?: number;
+  readonly cache_creation_input_tokens?: number;
+  readonly cache_read_input_tokens?: number;
+};
+
+export type AntigravityStatusLineContextWindow = {
+  readonly context_window_size?: number;
+  readonly current_usage?: AntigravityStatusLineCurrentUsage | null;
+  readonly remaining_percentage?: number | null;
+  readonly total_input_tokens?: number;
+  readonly total_output_tokens?: number;
+  readonly used_percentage?: number | null;
+};
+
+export type AntigravityStatusLineQuotaBucket = {
+  readonly remaining_fraction?: number;
+  readonly reset_in_seconds?: number;
+  readonly reset_time?: string;
+};
+
+export type AntigravityStatusLineSandbox = {
+  readonly enabled?: boolean;
+};
+
+export type AntigravityStatusLineVcs = {
+  readonly type?: string;
+  readonly branch?: string;
+};
+
+// claim: antigravity-cli/statusline/stdin-and-multiline-stdout
 export type AntigravityStatusLineInput = {
-  readonly conversationId: string;
-  readonly rootConversationId?: string;
-  readonly transcriptPath?: string;
-  readonly modelName?: string;
+  readonly conversation_id?: string;
+  readonly session_id?: string;
+  readonly agent_state?: string;
   readonly cwd?: string;
-  readonly workspacePaths?: ReadonlyArray<string>;
+  readonly workspace?: AntigravityStatusLineWorkspace;
+  readonly terminal_width?: number;
+  readonly transcript_path?: string;
+  readonly model?: AntigravityStatusLineModel;
+  readonly context_window?: AntigravityStatusLineContextWindow;
+  readonly quota?: Readonly<Record<string, AntigravityStatusLineQuotaBucket>>;
+  readonly sandbox?: AntigravityStatusLineSandbox;
+  readonly vcs?: AntigravityStatusLineVcs;
+  readonly cycle_mode?: string;
+  readonly email?: string;
+  readonly exceeds_200k_tokens?: boolean | null;
+  readonly plan_tier?: string;
+  readonly product?: string;
+  readonly version?: string;
 };
 
 // ---------------------------------------------------------------------------

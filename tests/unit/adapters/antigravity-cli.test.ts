@@ -376,4 +376,134 @@ describe("Antigravity CLI HookProtocol against recorded claim fixtures", () => {
       );
     });
   });
+
+  it("executes Node.js probe-plugin scripts without Python dependencies", () => {
+    const probePluginDir = path.join(
+      REPO_ROOT,
+      "tests",
+      "fixtures",
+      "antigravity-cli",
+      "probe-plugin",
+    );
+    const hooksJsonText = fs.readFileSync(
+      path.join(probePluginDir, "hooks.json"),
+      "utf8",
+    );
+    assert.equal(hooksJsonText.includes("python"), false);
+    assert.equal(hooksJsonText.includes("./scripts/record_hook.mjs"), true);
+
+    const recordHookScript = path.join(
+      probePluginDir,
+      "scripts",
+      "record_hook.mjs",
+    );
+    const recordStatuslineScript = path.join(
+      probePluginDir,
+      "scripts",
+      "record_statusline.mjs",
+    );
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "agy-probe-mjs-"));
+    try {
+      const preInvocationFixture = fs.readFileSync(
+        path.join(
+          CLAIMS_ROOT,
+          "hooks",
+          "pre-invocation-system-message-and-user-markdown",
+          "fixtures",
+          "pre-invocation.json",
+        ),
+        "utf8",
+      );
+      const preInvocationStdout = execFileSync(
+        process.execPath,
+        [recordHookScript, "--out-dir", tmpRoot],
+        {
+          cwd: probePluginDir,
+          input: preInvocationFixture,
+          encoding: "utf8",
+        },
+      );
+      assert.deepEqual(JSON.parse(preInvocationStdout), {
+        injectSteps: [
+          {
+            systemMessage: {
+              systemMessage: "The secret codeword is ZEPHYR_77.",
+              metadata: { user_markdown: "🔻🔖 PROBE_START_TAG" },
+            },
+          },
+        ],
+      });
+
+      const preToolFixture = fs.readFileSync(
+        path.join(
+          CLAIMS_ROOT,
+          "hooks",
+          "pre-tool-use-invoke-subagent-overwrite",
+          "fixtures",
+          "pre-tool-use-invoke-subagent.json",
+        ),
+        "utf8",
+      );
+      const preToolStdout = execFileSync(
+        process.execPath,
+        [recordHookScript, "--out-dir", tmpRoot],
+        {
+          cwd: probePluginDir,
+          input: preToolFixture,
+          encoding: "utf8",
+        },
+      );
+      assert.deepEqual(JSON.parse(preToolStdout), {
+        decision: "allow",
+        overwrite: {
+          Prompt: "Reply with PONG only\nSUBAGENT_ETA_APPENDED",
+        },
+      });
+
+      const hookLogLines = fs
+        .readFileSync(path.join(tmpRoot, "hook-events.jsonl"), "utf8")
+        .trim()
+        .split("\n");
+      assert.equal(hookLogLines.length, 2);
+
+      const statuslineFixture = fs.readFileSync(
+        path.join(
+          CLAIMS_ROOT,
+          "statusline",
+          "stdin-and-multiline-stdout",
+          "fixtures",
+          "statusline-stdin.json",
+        ),
+        "utf8",
+      );
+      const statuslineStdout = execFileSync(
+        process.execPath,
+        [recordStatuslineScript, "--out-dir", tmpRoot],
+        {
+          cwd: probePluginDir,
+          input: statuslineFixture,
+          encoding: "utf8",
+        },
+      );
+      assert.equal(
+        statuslineStdout,
+        "\x1b[32mPROBE_SL_ROW_1\x1b[0m\n\x1b[36mPROBE_SL_ROW_2\x1b[0m\n",
+      );
+      const statuslineLog = JSON.parse(
+        fs
+          .readFileSync(path.join(tmpRoot, "statusline-events.jsonl"), "utf8")
+          .trim(),
+      ) as {
+        readonly raw_len: number;
+        readonly payload: { readonly conversation_id: string };
+      };
+      assert.equal(statuslineLog.raw_len, statuslineFixture.length);
+      assert.equal(
+        statuslineLog.payload.conversation_id,
+        "aed6b397-654b-434c-be53-e83c1acb29b5",
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });

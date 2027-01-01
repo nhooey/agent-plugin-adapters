@@ -12,6 +12,7 @@ ln -s "$workspaceNodeModules" node_modules
 ./node_modules/.bin/tsc --noEmit -p tsconfig.json
 node --test \
   tests/unit/sdk.test.ts \
+  tests/unit/hook-types.test.ts \
   tests/unit/registry.test.ts \
   tests/unit/adapters/claude-code.test.ts \
   tests/unit/adapters/antigravity-cli.test.ts \

@@ -39,7 +39,6 @@
           markdownSentencePerLinePkg
           pkgs.babashka
           pkgs.git
-          pkgs.python3
           pkgs.yq-go
         ];
         env = [
@@ -71,7 +70,7 @@
             category = "test";
             name = "tests";
             help = "run SDK, adapter, and example plugin test suites";
-            command = ''node --test "$PRJ_ROOT/tests/unit/sdk.test.ts" "$PRJ_ROOT/tests/unit/registry.test.ts" "$PRJ_ROOT/tests/unit/adapters/claude-code.test.ts" "$PRJ_ROOT/tests/unit/adapters/antigravity-cli.test.ts" "$PRJ_ROOT/tests/unit/adapters/codex.test.ts" "$PRJ_ROOT/tests/unit/adapters/opencode.test.ts" "$PRJ_ROOT/tests/unit/examples/agentree-statusline.test.ts" "$@"'';
+            command = ''node --test "$PRJ_ROOT/tests/unit/sdk.test.ts" "$PRJ_ROOT/tests/unit/hook-types.test.ts" "$PRJ_ROOT/tests/unit/registry.test.ts" "$PRJ_ROOT/tests/unit/adapters/claude-code.test.ts" "$PRJ_ROOT/tests/unit/adapters/antigravity-cli.test.ts" "$PRJ_ROOT/tests/unit/adapters/codex.test.ts" "$PRJ_ROOT/tests/unit/adapters/opencode.test.ts" "$PRJ_ROOT/tests/unit/examples/agentree-statusline.test.ts" "$@"'';
           }
           {
             category = "test";
@@ -138,6 +137,21 @@
             test -f ${fourHarnessBundles.byTarget.opencode}/package.json
             touch "$out"
           '';
+
+        types =
+          pkgs.runCommand "agent-plugin-adapters-types-check"
+            {
+              nativeBuildInputs = [ nodejs ];
+              typesPkg = self.packages.${system}.types;
+              hookTypesDir = self.lib.hookTypesDir;
+              consumerFixture = "${workspaceSrc}/tests/unit/fixtures/types-consumer";
+              statuslineFixture = "${workspaceSrc}/tests/claims/antigravity-cli/statusline/stdin-and-multiline-stdout/fixtures/statusline-stdin.json";
+              workspaceNodeModules = "${workspaceNodeModules}/node_modules";
+            }
+            ''
+              bash ${../scripts/check-types.sh}
+              touch "$out"
+            '';
       };
     };
 }
