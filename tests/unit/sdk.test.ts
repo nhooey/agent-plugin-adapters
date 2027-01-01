@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { describe, it } from "node:test";
 import {
+  baseManifestMetadata,
+  createHarnessAdapter,
+  deduplicateEmittedFiles,
+  normalizeRelativeDotPath,
+} from "../../src/adapter-base.ts";
+import {
   ANTIGRAVITY_CLAIMS,
   buildPluginBundles,
   type CapabilityMatrix,
@@ -279,5 +285,66 @@ describe("Durable store directory resolution", () => {
       resolvePluginStoreDir({}, name, "/home/example"),
       "/home/example/.local/share/agentree-statusline",
     );
+  });
+});
+
+describe("Shared adapter base helpers", () => {
+  it("deduplicates emitted files preserving first occurrence and normalizes relative paths", () => {
+    const deduped = deduplicateEmittedFiles([
+      { relativePath: "plugin.json", kind: "text", content: "first\n" },
+      { relativePath: "hooks.json", kind: "text", content: "{}\n" },
+      { relativePath: "plugin.json", kind: "text", content: "second\n" },
+    ]);
+    assert.equal(deduped.length, 2);
+    assert.equal(
+      deduped[0]?.kind === "text" ? deduped[0].content : "",
+      "first\n",
+    );
+
+    assert.equal(normalizeRelativeDotPath("hooks/hooks.json"), "./hooks/hooks.json");
+    assert.equal(normalizeRelativeDotPath("./index.mjs"), "./index.mjs");
+  });
+
+  it("includes keywords only when requested and rejects missing registry packaging paths", () => {
+    const spec = definePlugin({
+      name: "demo-plugin",
+      version: "0.1.0",
+      description: "Demo",
+      keywords: ["hooks"],
+      features: [],
+    });
+
+    assert.deepEqual(
+      baseManifestMetadata(spec.metadata, { includeKeywords: false }),
+      {
+        name: "demo-plugin",
+        version: "0.1.0",
+        description: "Demo",
+      },
+    );
+    assert.deepEqual(
+      baseManifestMetadata(spec.metadata, { includeKeywords: true }),
+      {
+        name: "demo-plugin",
+        version: "0.1.0",
+        description: "Demo",
+        keywords: ["hooks"],
+      },
+    );
+
+    const adapter = createHarnessAdapter(
+      { schemaVersion: 1, canonical: {}, harnesses: {}, experiments: {} },
+      {
+        target: "codex",
+        requireHookFilePath: true,
+        emitFiles: () => ok([]),
+      },
+    );
+    const missing = adapter.emit(
+      spec,
+      { target: "codex", features: [] },
+      { nodeBin: "node" },
+    );
+    assert.equal(missing.ok, false);
   });
 });

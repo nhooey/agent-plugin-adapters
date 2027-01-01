@@ -3,11 +3,14 @@ import {
   appendMissingText,
   buildToolOperationLookup,
   type DecodedPreTool,
+  decodePreToolOperation,
   type HookProtocol,
   isRecord,
+  mapSubagentPatch,
   optionalNumber,
   optionalString,
   parseJsonSafe,
+  type SubagentPatchKeyMap,
 } from "../../../src/protocol.ts";
 import type { HarnessHookPluginSpec } from "../../../src/registry.ts";
 import {
@@ -69,22 +72,30 @@ export const antigravityToolConfigFromSpec = (
     DEFAULT_ANTIGRAVITY_TOOL_CONFIG.preToolEventName,
 });
 
+const ANTIGRAVITY_SUBAGENT_PATCH_KEYS: SubagentPatchKeyMap = {
+  prompt: "Prompt",
+  description: "Role",
+  agentType: "TypeName",
+  model: "Model",
+};
+
+const ANTIGRAVITY_PRETOOL_FIELDS = {
+  harnessLabel: "Antigravity",
+  inputKey: "args",
+  shellCommandKeys: ["CommandLine"],
+  subagentPromptKeys: ["Prompt"],
+  subagentDescriptionKeys: ["Role"],
+  subagentAgentTypeKeys: ["TypeName"],
+  subagentModelKeys: ["Model"],
+} as const;
+
 const mapOverwriteForOperation = (
   operation: CanonicalOperation,
   patch: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> => {
   if (operation === "subagent") {
     // claim: antigravity-cli/hooks/pre-tool-use-invoke-subagent-overwrite
-    return {
-      ...(patch["prompt"] !== undefined ? { Prompt: patch["prompt"] } : {}),
-      ...(patch["description"] !== undefined
-        ? { Role: patch["description"] }
-        : {}),
-      ...(patch["agentType"] !== undefined
-        ? { TypeName: patch["agentType"] }
-        : {}),
-      ...(patch["model"] !== undefined ? { Model: patch["model"] } : {}),
-    };
+    return mapSubagentPatch(patch, ANTIGRAVITY_SUBAGENT_PATCH_KEYS);
   }
   if (operation === "shell") {
     return {
@@ -123,46 +134,12 @@ export const createAntigravityProtocol = (
     }
 
     // claim: antigravity-cli/hooks/pre-tool-use-invoke-subagent-overwrite
-    if (operation === "subagent") {
-      const prompt = optionalString(rawArgs, "Prompt");
-      if (prompt === undefined) {
-        return err("Antigravity invoke_subagent args missing string Prompt");
-      }
-      const description = optionalString(rawArgs, "Role");
-      const agentType = optionalString(rawArgs, "TypeName");
-      const model = optionalString(rawArgs, "Model");
-      return ok({
-        operation: "subagent",
-        toolName,
-        input: {
-          prompt,
-          ...(description !== undefined ? { description } : {}),
-          ...(agentType !== undefined ? { agentType } : {}),
-          ...(model !== undefined ? { model } : {}),
-        },
-        rawInput: rawArgs,
-      });
-    }
-
-    if (operation === "shell") {
-      const command = optionalString(rawArgs, "CommandLine");
-      if (command === undefined) {
-        return err("Antigravity run_command args missing string CommandLine");
-      }
-      return ok({
-        operation: "shell",
-        toolName,
-        input: { command },
-        rawInput: rawArgs,
-      });
-    }
-
-    return ok({
+    return decodePreToolOperation(
       operation,
       toolName,
-      input: rawArgs,
-      rawInput: rawArgs,
-    });
+      rawArgs,
+      ANTIGRAVITY_PRETOOL_FIELDS,
+    );
   },
 
   encodePreTool: (

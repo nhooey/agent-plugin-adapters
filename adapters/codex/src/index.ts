@@ -1,309 +1,91 @@
-import path from "node:path";
 import {
-  type BuildError,
-  type EmitOptions,
+  baseManifestMetadata,
+  buildActiveCommandHooksSection,
+  collectStandardFeatureFiles,
+  createHarnessAdapter,
+  formatJson,
+  normalizeRelativeDotPath,
+} from "../../../src/adapter-base.ts";
+import {
   type EmittedFile,
-  err,
-  extractHarnessHookPluginSpec,
-  type FeatureDecl,
-  formatShellCommand,
-  type GuardDecl,
-  type HarnessHookPluginSpec,
   type HarnessRegistry,
   loadDefaultHarnessRegistryOrThrow,
   ok,
   type PluginSpec,
-  type PromptHookDecl,
-  type ResolvedFeature,
-  resolveToolMatcherNames,
-  type Result,
   type TargetAdapter,
-  type TargetResolution,
 } from "../../../src/index.ts";
 import { CODEX_EXTRA_TOOL_ALIASES } from "./protocol.ts";
 
 export * from "./protocol.ts";
 
-const findResolved = (
-  resolution: TargetResolution,
-  featureId: string,
-): ResolvedFeature | undefined =>
-  resolution.features.find((item) => item.featureId === featureId);
-
 const renderCodexManifest = (
   plugin: PluginSpec,
   hookFilePath: string | undefined,
   hasSkills: boolean,
-): string => {
-  const { metadata } = plugin;
-  const manifest: Readonly<Record<string, unknown>> = {
-    name: metadata.name,
-    version: metadata.version,
-    description: metadata.description,
-    ...(metadata.author !== undefined ? { author: metadata.author } : {}),
-    ...(metadata.homepage !== undefined ? { homepage: metadata.homepage } : {}),
-    ...(metadata.repository !== undefined
-      ? { repository: metadata.repository }
-      : {}),
-    ...(metadata.keywords !== undefined ? { keywords: metadata.keywords } : {}),
+): string =>
+  formatJson({
+    ...baseManifestMetadata(plugin.metadata, { includeKeywords: true }),
     ...(hasSkills ? { skills: "./skills" } : {}),
     ...(hookFilePath !== undefined
-      ? {
-          hooks: hookFilePath.startsWith("./")
-            ? hookFilePath
-            : `./${hookFilePath}`,
-        }
+      ? { hooks: normalizeRelativeDotPath(hookFilePath) }
       : {}),
-  };
-  return `${JSON.stringify(manifest, null, 2)}\n`;
-};
-
-const renderCodexHooksJson = (
-  spec: HarnessHookPluginSpec,
-  execPromptHooks: ReadonlyArray<PromptHookDecl>,
-  execGuards: ReadonlyArray<GuardDecl>,
-): string | undefined => {
-  const promptEventName =
-    spec.events["prompt.before_submit"]?.nativeName ?? "UserPromptSubmit";
-  const preToolEventName =
-    spec.events["tool.before_execute"]?.nativeName ?? "PreToolUse";
-
-  const promptEntries = execPromptHooks.flatMap((hook) => {
-    if (hook.action.kind !== "exec") {
-      return [];
-    }
-    const { executable } = hook.action;
-    return [
-      {
-        hooks: [
-          {
-            type: "command",
-            command: formatShellCommand(executable.command, executable.args),
-            ...(executable.timeoutSeconds !== undefined
-              ? { timeout: executable.timeoutSeconds }
-              : {}),
-          },
-        ],
-      },
-    ];
   });
-
-  const guardEntries = execGuards.flatMap((guard) => {
-    if (guard.action.kind !== "exec") {
-      return [];
-    }
-    const { executable } = guard.action;
-    const matchers = resolveToolMatcherNames(
-      spec,
-      guard.operation,
-      CODEX_EXTRA_TOOL_ALIASES,
-    );
-    const matcher = matchers.length > 0 ? matchers.join("|") : "*";
-    return [
-      {
-        matcher,
-        hooks: [
-          {
-            type: "command",
-            command: formatShellCommand(executable.command, executable.args),
-            ...(executable.timeoutSeconds !== undefined
-              ? { timeout: executable.timeoutSeconds }
-              : {}),
-          },
-        ],
-      },
-    ];
-  });
-
-  const hooksSection: Readonly<Record<string, unknown>> = {
-    ...(promptEntries.length > 0 ? { [promptEventName]: promptEntries } : {}),
-    ...(guardEntries.length > 0 ? { [preToolEventName]: guardEntries } : {}),
-  };
-
-  if (Object.keys(hooksSection).length === 0) {
-    return undefined;
-  }
-
-  return `${JSON.stringify({ hooks: hooksSection }, null, 2)}\n`;
-};
-
-const emitFeatureFiles = (
-  feature: FeatureDecl,
-  resolved: ResolvedFeature,
-): ReadonlyArray<EmittedFile> => {
-  if (resolved.mode === "off") {
-    return [];
-  }
-  switch (feature.kind) {
-    case "skill":
-      return feature.files.map((asset) => ({
-        relativePath: path.posix.join(
-          "skills",
-          feature.skillName,
-          asset.relativePath,
-        ),
-        kind: "copy" as const,
-        sourcePath: asset.sourcePath,
-        ...(asset.executable !== undefined
-          ? { executable: asset.executable }
-          : {}),
-      }));
-    case "onPrompt":
-      return feature.action.kind === "injectContext"
-        ? [
-            {
-              relativePath: feature.action.contextAsset.bundlePath,
-              kind: "copy",
-              sourcePath: feature.action.contextAsset.sourcePath,
-            },
-          ]
-        : (feature.action.executable.assets ?? []).map((asset) => ({
-            relativePath: asset.relativePath,
-            kind: "copy" as const,
-            sourcePath: asset.sourcePath,
-            ...(asset.executable !== undefined
-              ? { executable: asset.executable }
-              : {}),
-          }));
-    case "guard":
-      return feature.action.kind === "appendPrompt"
-        ? [
-            {
-              relativePath: feature.action.appendAsset.bundlePath,
-              kind: "copy",
-              sourcePath: feature.action.appendAsset.sourcePath,
-            },
-          ]
-        : (feature.action.executable.assets ?? []).map((asset) => ({
-            relativePath: asset.relativePath,
-            kind: "copy" as const,
-            sourcePath: asset.sourcePath,
-            ...(asset.executable !== undefined
-              ? { executable: asset.executable }
-              : {}),
-          }));
-    case "surface.status": {
-      if (
-        resolved.mode === "fallback" &&
-        feature.fallbackSkill !== undefined &&
-        resolved.fallbackId === feature.fallbackSkill.fallbackId
-      ) {
-        return feature.fallbackSkill.files.map((asset) => ({
-          relativePath: path.posix.join(
-            "skills",
-            feature.fallbackSkill?.skillName ?? "",
-            asset.relativePath,
-          ),
-          kind: "copy" as const,
-          sourcePath: asset.sourcePath,
-          ...(asset.executable !== undefined
-            ? { executable: asset.executable }
-            : {}),
-        }));
-      }
-      return [];
-    }
-    case "surface.receipt":
-      return [];
-    default: {
-      const exhaustive: never = feature;
-      return exhaustive;
-    }
-  }
-};
 
 export const createCodexAdapter = (
   registry: HarnessRegistry,
-): TargetAdapter => ({
-  target: "codex",
-  emit: (
-    plugin: PluginSpec,
-    resolution: TargetResolution,
-    _options: EmitOptions,
-  ): Result<ReadonlyArray<EmittedFile>, BuildError> => {
-    const specResult = extractHarnessHookPluginSpec(registry, "codex");
-    if (!specResult.ok) {
-      return err({
-        target: "codex",
-        featureId: plugin.metadata.name,
-        message: specResult.error,
-        missingFlags: [],
-      });
-    }
-    const manifestPath = specResult.value.packaging.manifest;
-    const hookFilePath = specResult.value.packaging.hookFilePath;
-    if (manifestPath === null || hookFilePath === null) {
-      return err({
-        target: "codex",
-        featureId: plugin.metadata.name,
-        message:
-          "Registry entry for 'codex' is missing packaging.manifest or packaging.hook_file_path",
-        missingFlags: [],
-      });
-    }
-
-    const activeExecPromptHooks = plugin.features.filter(
-      (feature): feature is PromptHookDecl =>
-        feature.kind === "onPrompt" &&
-        feature.action.kind === "exec" &&
-        findResolved(resolution, feature.id)?.mode !== "off",
-    );
-
-    const activeExecGuards = plugin.features.filter(
-      (feature): feature is GuardDecl =>
-        feature.kind === "guard" &&
-        feature.action.kind === "exec" &&
-        findResolved(resolution, feature.id)?.mode !== "off",
-    );
-
-    const featureFiles = plugin.features.flatMap((feature) => {
-      const resolved = findResolved(resolution, feature.id);
-      return resolved !== undefined ? emitFeatureFiles(feature, resolved) : [];
-    });
-
-    const hasSkills = featureFiles.some((file) =>
-      file.relativePath.startsWith("skills/"),
-    );
-
-    const hooksContent = renderCodexHooksJson(
-      specResult.value,
-      activeExecPromptHooks,
-      activeExecGuards,
-    );
-    const hooksFiles: ReadonlyArray<EmittedFile> =
-      hooksContent !== undefined
-        ? [
-            {
-              relativePath: hookFilePath,
-              kind: "text",
-              content: hooksContent,
-            },
-          ]
-        : [];
-
-    const manifestFile: EmittedFile = {
-      relativePath: manifestPath,
-      kind: "text",
-      content: renderCodexManifest(
+): TargetAdapter =>
+  createHarnessAdapter(registry, {
+    target: "codex",
+    requireHookFilePath: true,
+    emitFiles: ({
+      plugin,
+      resolution,
+      options,
+      spec,
+      manifestPath,
+      hookFilePath,
+    }) => {
+      const featureFiles = collectStandardFeatureFiles(
         plugin,
-        hooksContent !== undefined ? hookFilePath : undefined,
-        hasSkills,
-      ),
-    };
+        resolution,
+        options,
+        "fallbackSkill",
+      );
+      const hasSkills = featureFiles.some((file) =>
+        file.relativePath.startsWith("skills/"),
+      );
 
-    const uniqueFiles = [...hooksFiles, ...featureFiles].reduce<
-      ReadonlyArray<EmittedFile>
-    >(
-      (acc, file) =>
-        acc.some((existing) => existing.relativePath === file.relativePath)
-          ? acc
-          : [...acc, file],
-      [manifestFile],
-    );
+      const hooksSection = buildActiveCommandHooksSection(
+        spec,
+        plugin,
+        resolution,
+        CODEX_EXTRA_TOOL_ALIASES,
+      );
+      const hasHooks = Object.keys(hooksSection).length > 0;
+      const hooksFiles: ReadonlyArray<EmittedFile> =
+        hasHooks && hookFilePath !== null
+          ? [
+              {
+                relativePath: hookFilePath,
+                kind: "text",
+                content: formatJson({ hooks: hooksSection }),
+              },
+            ]
+          : [];
 
-    return ok(uniqueFiles);
-  },
-});
+      const manifestFile: EmittedFile = {
+        relativePath: manifestPath,
+        kind: "text",
+        content: renderCodexManifest(
+          plugin,
+          hasHooks && hookFilePath !== null ? hookFilePath : undefined,
+          hasSkills,
+        ),
+      };
+
+      return ok([manifestFile, ...hooksFiles, ...featureFiles]);
+    },
+  });
 
 export const codexAdapter: TargetAdapter = createCodexAdapter(
   loadDefaultHarnessRegistryOrThrow(),
