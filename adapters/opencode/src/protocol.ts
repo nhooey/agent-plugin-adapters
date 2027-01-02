@@ -1,26 +1,18 @@
 import {
-  buildToolOperationLookup,
-  type DecodedPreTool,
+  buildStandardToolConfig,
+  decodePreToolEnvelope,
   type HookProtocol,
   isRecord,
+  mapSubagentPatch,
   optionalString,
+  type PreToolFieldMap,
+  type StandardToolConfig,
+  type SubagentPatchKeyMap,
 } from "../../../src/protocol.ts";
 import type { HarnessHookPluginSpec } from "../../../src/registry.ts";
-import {
-  type CanonicalOperation,
-  err,
-  type GuardAnswer,
-  ok,
-  type PromptAnswer,
-  type PromptEvent,
-  type Result,
-} from "../../../src/types.ts";
+import { err, ok } from "../../../src/types.ts";
 
-export type OpenCodeToolConfig = {
-  readonly toolOperations: Readonly<Record<string, CanonicalOperation>>;
-  readonly preToolEventName: string;
-  readonly promptEventName: string;
-};
+export type OpenCodeToolConfig = StandardToolConfig;
 
 export const DEFAULT_OPENCODE_TOOL_CONFIG: OpenCodeToolConfig = {
   toolOperations: {
@@ -39,101 +31,39 @@ export const DEFAULT_OPENCODE_TOOL_CONFIG: OpenCodeToolConfig = {
   promptEventName: 'ctx.session.hook("prompt")',
 };
 
+const OPENCODE_FIELD_MAP: PreToolFieldMap = {
+  harnessLabel: "OpenCode",
+  payloadLabel: "execute.before event",
+  toolNameKey: "tool",
+  inputKey: "input",
+  shellCommandKeys: ["command"],
+  subagentPromptKeys: ["prompt"],
+  subagentDescriptionKeys: ["description"],
+  subagentAgentTypeKeys: ["agent"],
+  subagentModelKeys: ["model"],
+};
+
+const OPENCODE_SUBAGENT_PATCH_KEYS: SubagentPatchKeyMap = {
+  prompt: "prompt",
+  description: "description",
+  agentType: "agent",
+  model: "model",
+};
+
 export const openCodeToolConfigFromSpec = (
   spec: HarnessHookPluginSpec,
-): OpenCodeToolConfig => ({
-  toolOperations: buildToolOperationLookup(spec),
-  preToolEventName:
-    spec.events["tool.before_execute"]?.nativeName ??
-    DEFAULT_OPENCODE_TOOL_CONFIG.preToolEventName,
-  promptEventName:
-    spec.events["prompt.before_submit"]?.nativeName ??
-    DEFAULT_OPENCODE_TOOL_CONFIG.promptEventName,
-});
-
-const mapOpenCodePatch = (
-  operation: CanonicalOperation,
-  patch: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> => {
-  if (operation === "subagent") {
-    return {
-      ...(patch["prompt"] !== undefined ? { prompt: patch["prompt"] } : {}),
-      ...(patch["description"] !== undefined
-        ? { description: patch["description"] }
-        : {}),
-      ...(patch["agentType"] !== undefined ? { agent: patch["agentType"] } : {}),
-      ...(patch["model"] !== undefined ? { model: patch["model"] } : {}),
-    };
-  }
-  return patch;
-};
+): OpenCodeToolConfig =>
+  buildStandardToolConfig(spec, DEFAULT_OPENCODE_TOOL_CONFIG);
 
 export const createOpenCodeProtocol = (
   config: OpenCodeToolConfig = DEFAULT_OPENCODE_TOOL_CONFIG,
 ): HookProtocol => ({
   target: "opencode",
 
-  decodePreTool: (raw: unknown): Result<DecodedPreTool, string> => {
-    if (!isRecord(raw)) {
-      return err("OpenCode execute.before event must be an object");
-    }
-    const toolName = optionalString(raw, "tool");
-    const rawInput = raw["input"];
-    if (!isRecord(rawInput)) {
-      return err("OpenCode execute.before event missing object input");
-    }
-    const operation =
-      toolName !== undefined ? config.toolOperations[toolName] : undefined;
-    if (operation === undefined || toolName === undefined) {
-      return err(`Unsupported OpenCode tool '${toolName ?? "unknown"}'`);
-    }
+  decodePreTool: (raw) =>
+    decodePreToolEnvelope(raw, config.toolOperations, OPENCODE_FIELD_MAP),
 
-    if (operation === "shell") {
-      const command = optionalString(rawInput, "command");
-      if (command === undefined) {
-        return err(`OpenCode ${toolName} input missing string command`);
-      }
-      return ok({
-        operation: "shell",
-        toolName,
-        input: { command },
-        rawInput,
-      });
-    }
-
-    if (operation === "subagent") {
-      const prompt = optionalString(rawInput, "prompt");
-      if (prompt === undefined) {
-        return err(`OpenCode ${toolName} input missing string prompt`);
-      }
-      const description = optionalString(rawInput, "description");
-      const agentType = optionalString(rawInput, "agent");
-      const model = optionalString(rawInput, "model");
-      return ok({
-        operation: "subagent",
-        toolName,
-        input: {
-          prompt,
-          ...(description !== undefined ? { description } : {}),
-          ...(agentType !== undefined ? { agentType } : {}),
-          ...(model !== undefined ? { model } : {}),
-        },
-        rawInput,
-      });
-    }
-
-    return ok({
-      operation,
-      toolName,
-      input: rawInput,
-      rawInput,
-    });
-  },
-
-  encodePreTool: (
-    decoded: DecodedPreTool,
-    answer: GuardAnswer,
-  ): Readonly<Record<string, unknown>> => {
+  encodePreTool: (decoded, answer) => {
     switch (answer.decision) {
       case "allow":
         return { action: "allow" };
@@ -157,10 +87,13 @@ export const createOpenCodeProtocol = (
           message: answer.message,
         };
       case "rewrite": {
-        const mapped = mapOpenCodePatch(
-          decoded.operation,
-          answer.patch as Readonly<Record<string, unknown>>,
-        );
+        const mapped =
+          decoded.operation === "subagent"
+            ? mapSubagentPatch(
+                answer.patch as Readonly<Record<string, unknown>>,
+                OPENCODE_SUBAGENT_PATCH_KEYS,
+              )
+            : (answer.patch as Readonly<Record<string, unknown>>);
         return {
           action: "mutate_input",
           input: {
@@ -177,10 +110,7 @@ export const createOpenCodeProtocol = (
     }
   },
 
-  decodePrompt: (
-    raw: unknown,
-    invocationIndex = 0,
-  ): Result<PromptEvent, string> => {
+  decodePrompt: (raw, invocationIndex = 0) => {
     if (!isRecord(raw)) {
       return err("OpenCode session prompt event must be an object");
     }
@@ -197,7 +127,7 @@ export const createOpenCodeProtocol = (
     });
   },
 
-  encodePrompt: (answer: PromptAnswer): Readonly<Record<string, unknown>> => {
+  encodePrompt: (answer) => {
     switch (answer.kind) {
       case "pass":
         return { action: "pass" };
